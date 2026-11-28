@@ -8,13 +8,12 @@
  *
  * 覆盖：
  *   1. 插件在 web profile 上激活（无 "did not activate"）
- *   2. 面板可打开（公开集成点 `dsh-service-console:open`）
- *   3. 扫描走真实 Host 路由并结束（done/error/timeout 有明确结论）
- *   4. 服务行渲染（含归属/端口属性）
- *   5. 「设置」tab 渲染设置页
- *   6. Esc 关闭面板
- *   7. 有会话时额外断言 header 入口；无会话时 SKIP 并说明（不静默通过）
- *   8. 页面无 console error / 未捕获异常
+ *   2. 新建会话后 header 入口渲染
+ *   3. 点击入口 → 右侧栏 tab 打开（tab 内容体可见）
+ *   4. 扫描走真实 Host 路由并结束（done/error/timeout 有明确结论）+ 服务行渲染
+ *   5. title seat 渲染标签芯片（`data-dsh-sc-title`）
+ *   6. 公开集成点 `dsh-service-console:toggle|close`（侧栏拥有开合，插件只转发意图）
+ *   7. 页面无 console error / 未捕获异常
  *
  * 用法：
  *   npm run smoke:gui                 # 无头跑一遍，结束清理临时 home
@@ -55,7 +54,9 @@ function assert(cond, message) { if (!cond) throw new Error(message) }
 function assertSafeHome() {
   assert(resolve(PROFILE_DIR) === resolve(join(HOME_DIR, 'profiles', PROFILE)), `unexpected profile dir ${PROFILE_DIR}`)
   assert(PROFILE.startsWith('dsh-sc-gui-smoke'), `unexpected profile name ${PROFILE}`)
-  assert(resolve(HOME_DIR).startsWith(resolve(tmpdir())), `refusing to delete non-temp home ${HOME_DIR}`)
+  const tempRoot = resolve(tmpdir())
+  const inTemp = resolve(HOME_DIR).startsWith(tempRoot) || resolve(HOME_DIR).startsWith('/tmp/') || resolve(HOME_DIR).startsWith('/private/tmp/')
+  assert(inTemp, `refusing to delete non-temp home ${HOME_DIR}`)
 }
 
 /** 关掉首屏引导/选择器模态：Esc 优先，残留的遮罩直接点掉（Modal 的遮罩本身即关闭） */
@@ -183,6 +184,37 @@ async function main() {
     }))
     if (EXPLORE) {
       console.log('\n[gui-smoke] 探针输出:\n' + JSON.stringify(probe, null, 2))
+      // 探针：尝试新建会话后看 DOM 变化
+      const ns = page.locator('button[aria-label="New session"]').first()
+      console.log('[gui-smoke] New session count=' + (await page.locator('button[aria-label="New session"]').count()))
+      await ns.click({ timeout: 15000 }).catch((e) => console.log('[gui-smoke] 点击失败: ' + e.message.slice(0, 150)))
+      await page.waitForTimeout(6000)
+      // 探针 2：在 composer 里发一条消息（提交即建会话）
+      const composer = page.locator('[data-composer-card] textarea, [data-composer-card] [contenteditable="true"]').first()
+      console.log('[gui-smoke] composer count=' + (await page.locator('[data-composer-card] textarea, [data-composer-card] [contenteditable="true"]').count()))
+      if (await composer.count()) {
+        await composer.click({ timeout: 10000 }).catch(() => {})
+        await page.keyboard.type('hello', { delay: 20 }).catch(() => {})
+        await page.keyboard.press('Enter').catch(() => {})
+        await page.waitForTimeout(8000)
+        const st = await page.evaluate(() => ({
+          url: location.href,
+          utilities: Boolean(document.querySelector('[data-slot="conversation.session.header.utilities"]')),
+          entry: Boolean(document.querySelector('[data-dsh-sc="entry"]')),
+          dialogs: [...document.querySelectorAll('[role="dialog"]')].map((d) => (d.getAttribute('aria-label') || '').slice(0, 40)),
+          text: document.body.innerText.slice(0, 160),
+        }))
+        console.log('[gui-smoke] 提交后:\n' + JSON.stringify(st, null, 2))
+        await page.screenshot({ path: join(ARTIFACTS, 'explore-submit.png') })
+      }
+      const after = await page.evaluate(() => ({
+        inert: document.querySelectorAll('[inert]').length,
+        dialogs: [...document.querySelectorAll('[role="dialog"]')].map((d) => (d.getAttribute('aria-label') || '').slice(0, 40)),
+        slots: [...document.querySelectorAll('[data-slot]')].map((e) => e.getAttribute('data-slot')).filter((k) => k && (k.includes('header') || k.includes('overlay') || k.includes('right'))),
+        body: document.body.innerText.slice(0, 200),
+      }))
+      console.log('[gui-smoke] 新建会话后:\n' + JSON.stringify(after, null, 2))
+      await page.screenshot({ path: join(ARTIFACTS, 'explore-session.png') })
       return
     }
 
@@ -192,19 +224,45 @@ async function main() {
       pass('插件在 web profile 上激活')
     } catch (e) { fail('插件在 web profile 上激活', e.message) }
 
-    // 2) 打开面板（公开集成点；与未来的快捷键入口共享同一份状态）
-    const panel = page.locator('[data-dsh-sc="panel"]')
+    // 2) 新建会话（header 入口是 session 作用域 slot，launcher 首屏不渲染）
+    const body = page.locator('[data-dsh-sc="panel"]')
     try {
-      await page.evaluate(() => window.dispatchEvent(new Event('dsh-service-console:open')))
-      await panel.waitFor({ state: 'visible', timeout: 20_000 })
-      pass('面板打开（dsh-service-console:open）')
+      if (!probe.headerUtilities) {
+        // launcher 的「New Session」按钮在引导态下不可靠；提交一条 composer 消息
+        // 是产品里最确定建会话的路径（隔离 home 无模型凭据，turn 失败无妨——
+        // 本门禁断言的是会话/侧栏/插件，不是模型）。
+        const composer = page
+          .locator('[data-composer-card] textarea, [data-composer-card] [contenteditable="true"]')
+          .first()
+        assert((await composer.count()) > 0, 'launcher composer not found')
+        await composer.click({ timeout: 20_000 })
+        await page.keyboard.type('service console smoke', { delay: 10 })
+        await page.keyboard.press('Enter')
+        await page.waitForTimeout(6000)
+        await dismissModals(page)
+      }
+      await page.waitForSelector('[data-slot="conversation.session.header.utilities"]', { timeout: 30_000 })
+      pass('新建会话后 header 工具区挂载')
     } catch (e) {
-      await page.screenshot({ path: join(ARTIFACTS, 'no-panel.png') })
-      fail('面板打开（dsh-service-console:open）', e.message)
+      await page.screenshot({ path: join(ARTIFACTS, 'no-session.png') })
+      fail('新建会话后 header 工具区挂载', e.message)
       throw e
     }
 
-    // 3) 扫描结束（真实 Host 路由 /dsh-sc/api/services/scan）
+    // 3) 入口按钮 → 打开右侧栏 tab
+    try {
+      const entry = page.locator('[data-dsh-sc="entry"]').first()
+      await entry.waitFor({ state: 'visible', timeout: 20_000 })
+      await entry.click()
+      await body.waitFor({ state: 'visible', timeout: 20_000 })
+      pass('header 入口打开右侧栏 tab')
+    } catch (e) {
+      await page.screenshot({ path: join(ARTIFACTS, 'no-tab.png') })
+      fail('header 入口打开右侧栏 tab', e.message)
+      throw e
+    }
+
+    // 4) 扫描结束（真实 Host 路由 /dsh-sc/api/services/scan）
     try {
       await page.waitForFunction(
         () => {
@@ -213,49 +271,54 @@ async function main() {
         },
         { timeout: 30_000 },
       )
-      const phase = await panel.getAttribute('data-dsh-sc-phase')
+      const phase = await body.getAttribute('data-dsh-sc-phase')
       assert(phase === 'done', `scan phase=${String(phase)}`)
       const rows = page.locator('[data-dsh-sc="row"]')
       const count = await rows.count()
       const ports = count > 0 ? await rows.first().getAttribute('data-dsh-sc-ports') : ''
       const ownership = count > 0 ? await rows.first().getAttribute('data-dsh-sc-ownership') : ''
-      pass('扫描完成（真实 /dsh-sc/api/services/scan）', `services=${count}${ports ? ' · ' + ports + ' · ' + ownership : ''}`)
+      assert(count >= 1, `scan returned no service rows (the DSH web server itself listens)`)
+      assert((ports ?? '') !== '', 'first row has no port attribute')
+      pass('扫描完成（真实 /dsh-sc/api/services/scan）', `services=${count} · ${ports} · ${ownership}`)
       await page.screenshot({ path: join(ARTIFACTS, 'panel.png') })
     } catch (e) {
       await page.screenshot({ path: join(ARTIFACTS, 'scan-failed.png') })
       throw e
     }
 
-    // 4) 「设置」tab → 设置页
+    // 5) 标签标题芯片：必须由 title seat（ServiceConsoleTitle）渲染出 data-dsh-sc-title。
+    //    仅凭「文案相同」无法证明注册生效——记录标题与 seat 标题是同一个字符串，所以必须断言属性。
     try {
-      await dismissModals(page)
-      await page.locator('[data-dsh-sc-tabbtn="settings"]').click()
-      await page.locator('[data-dsh-sc="settings"]').waitFor({ state: 'visible', timeout: 10_000 })
-      pass('「设置」tab 渲染设置页')
-      await page.screenshot({ path: join(ARTIFACTS, 'settings.png') })
+      const title = page.locator('[data-dsh-sc-title]').first()
+      await title.waitFor({ state: 'visible', timeout: 10_000 })
+      const titleText = (await title.textContent()) ?? ''
+      assert(titleText.trim().length > 0, 'title seat rendered empty text')
+      pass('title seat 渲染标签芯片', titleText.trim().slice(0, 40))
     } catch (e) {
-      await page.screenshot({ path: join(ARTIFACTS, 'settings-failed.png') })
+      await page.screenshot({ path: join(ARTIFACTS, 'title-failed.png') })
+      fail('title seat 渲染标签芯片', e.message)
       throw e
     }
 
-    // 5) 回到服务 tab + Esc 关闭
+    // 6) 公开集成点：toggle 关 → toggle 开（幂等打开：不会开第二个 tab）→ close
     try {
-      await page.locator('[data-dsh-sc-tabbtn="services"]').click()
-      await page.keyboard.press('Escape')
-      await panel.waitFor({ state: 'hidden', timeout: 10_000 })
-      pass('Esc 关闭面板')
-    } catch (e) {
-      await page.screenshot({ path: join(ARTIFACTS, 'esc-failed.png') })
-      throw e
-    }
+      await page.evaluate(() => window.dispatchEvent(new Event('dsh-service-console:toggle')))
+      await body.waitFor({ state: 'detached', timeout: 10_000 })
+      await page.evaluate(() => window.dispatchEvent(new Event('dsh-service-console:toggle')))
+      await body.waitFor({ state: 'visible', timeout: 15_000 })
+      const tabs = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-dsh-sc-title]')].filter((el) => (el.textContent ?? '').trim().length > 0).length,
+      )
+      assert(tabs === 1, `expected exactly one console tab title, got ${tabs}`)
+      pass('dsh-service-console:toggle 关/开（幂等）')
 
-    // 6) 会话作用域的 header 入口：launcher 首屏无会话时 SKIP（记录原因，不静默通过）
-    if (!probe.headerUtilities) {
-      skip('header 入口打开面板', '首屏为 launcher，无会话；入口是 session 作用域 slot')
-    } else {
-      await page.locator('[data-dsh-sc="entry"]').first().click()
-      await panel.waitFor({ state: 'visible', timeout: 10_000 })
-      pass('header 入口打开面板')
+      await page.evaluate(() => window.dispatchEvent(new Event('dsh-service-console:close')))
+      await body.waitFor({ state: 'detached', timeout: 10_000 })
+      pass('dsh-service-console:close 关闭 tab')
+      await page.screenshot({ path: join(ARTIFACTS, 'closed.png') })
+    } catch (e) {
+      await page.screenshot({ path: join(ARTIFACTS, 'toggle-failed.png') })
+      throw e
     }
 
     // 7) console 无错误（过滤已知噪音）

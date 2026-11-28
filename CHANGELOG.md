@@ -2,13 +2,28 @@
 
 ## Unreleased（0.9.0 开发中）
 
+### 架构（M1 · 迁移到右侧栏页面型 tab）
+
+- **控制台成为右侧栏的一个页面型 tab**：`ctx.sidebarRightTabs.register` 声明类型（id `@jiyr0119/dsh-service-console`、kind `service-console`、本地化 `title()`、引导页入口），再把 body / 标题芯片注册进 `sidebar.right.pane.tab` / `.title`（按 **definition id** 分派，不是 kind）。
+- **删除整条自造抽屉**：`shell.overlay` 注册、模块级 `store.open` 与 `subscribeOpen`/`toggleOpen`/`closePanel`、`measurePopup`/`realBox`/`popupAnchors`（rc.5 起 `[data-slot]` 锚点是 `display:contents`，量它恒为 0 的旧 bug 随代码一起消失）、抽屉动画与 Esc 监听、面板内重复的「设置」tab。面板的边框、拖拽、停靠、焦点、关闭、持久化全部交还侧栏。
+- **header 入口改为打开 tab**：入口通过 slot 的 `inject` face 拿 `openConsole`，调用 `ctx.sidebarRight.openTab(kind)`；开合状态只有侧栏一份真相。
+- **公开集成点**：`dsh-service-console:open|close|toggle` DOM 事件在无会话时**不再抛错**（先判 `ctx.sidebarRight.mounted`），`close` 通过 `tabsIn` 找到本 tab 再 `close`。
+- **样式**：`.layer/.popup/.head*/.tabs*` 等抽屉 chrome 删除，改为填满侧栏的 `.console`（列布局 + 内部滚动）；入口按钮样式收敛为 28px 紧凑按钮。
+- **依赖/打包**：新增 devDeps `@deepseek-ai/dsh-client-ui-sidebar-right@0.2.2-rc.5` 与 `@deepseek-ai/dsh-client-ui-dockkit@0.2.2-rc.5`（类型来源）；`dsh.client.inject` 补 `@deepseek-ai/dsh-client-ui-sidebar-right`（启动行顺序）；`tsdown.config.ts` **不动**（侧栏不是平台种子模块，类型导入会被擦除）。
+- **验收**：`npm run smoke:gui` 升级为「建会话 → header 入口 → 打开右侧栏 tab → 真实扫描 → 服务行 → title seat 芯片 → `toggle` 关/开幂等 → `close` → 无 console error」，**8/8 通过**。
+- **专家评审修复**（对抗式 review + 独立验证 8/8）：
+  - **热更新双装载安全**：`sidebarRightTabs.register` 与 keyed slot 注册在第二次装载时抛 `already registered`，cordis 会 rethrow 并中止整个 `apply`（入口/设置页一起消失）。新增 `registerSafely(...)` 幂等包装（重复视为已注册、跳过并留痕），与既有 i18n 幂等一致。
+  - **不可见时停止扫描**：`keepMounted` 之外的 body 在侧栏折叠时仍挂载，原实现会每 5s 打一次本机 `lsof`。改为读平台提供的 `tab.visible`（`useTabInfo()`），不可见时不启动扫描、不武装轮询。
+  - **门禁去重言**：标题芯片断言从「文案相同」改为断言 `data-dsh-sc-title`（title seat 渲染），并新增 `toggle` 幂等、服务行非空断言；`skip` 不再算通过。
+  - 公开事件在「已挂载但 store 尚未 adopted」窗口不再抛错；补 `.filterClear`/`.rowAct` 的 `:focus-visible`；清掉抽屉残留的死 CSS 规则；重新生成 `package-lock.json`。
+
 ### 工程（M15 · GUI 自动烟测 = 发布门禁）
 
 - 新增 `scripts/gui-smoke.mjs` + `npm run smoke:gui`：真实 DSH CLI → 隔离临时 home + web profile → 打包安装插件 → 真实 Chromium（Playwright）→ 断言「插件激活 / 面板打开 / 真实扫描完成 / 服务行渲染 / 设置页 / Esc 关闭 / 无 console error」，结束自动清理。
 - 隔离性：用 `DSH_HOME` 指向临时目录，会话、配置、插件都不落进真实 `~/.dsh`；删除前校验路径必须是 `$TMPDIR` 下的专用 profile，避免误删。
 - 安装形态取**打包产物**（`npm pack` + `dsh plugin add`）而非 `link`：link 会跳过 peer 解析（插件唯一的运行时 `@deepseek-ai` import 正是 peer `dsh-tools`），tarball 安装同时验证了用户真正装到的东西。
 - 新增公开集成点 `dsh-service-console:open|close|toggle` DOM 事件：既是未来快捷键（M10）与第三方入口的契约，也让冒烟不依赖会话上下文即可打开面板。
-- 为冒烟补稳定测试缝：`data-dsh-sc="entry|panel|settings|row"`、`data-dsh-sc-phase`、`data-dsh-sc-tab`、`data-dsh-sc-ownership/ports`。
+- 为冒烟补稳定测试缝：`data-dsh-sc="entry|panel|settings|row"`、`data-dsh-sc-phase`、`data-dsh-sc-title`、`data-dsh-sc-session`、`data-dsh-sc-ownership/ports`。
 - 首跑即抓到真实行为：扫描把 DSH Web 控制台自身端口 `:3080` 正确判为 `protected`。
 
 ## 0.8.0 (2026-11-28)

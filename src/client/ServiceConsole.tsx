@@ -1,12 +1,15 @@
 /**
- * dsh-service-console — 面板组件（原生包 v2）
+ * dsh-service-console — 控制台内容组件（rc.5 右侧栏 tab 版）
  *
- * 架构对齐 dsh-service-console 的 rc.5 契约:
- * - i18n: 组件通过 slot 注册项的 `locale:` 选项拿到框架合成的 `t` seat
- *   （`PropsLocale`，按 namespace 联合类型化；语言切换由渲染器按 locale revision
- *   重渲染 outlet，不再需要模块级 bind + 手动订阅）
- * - API: 通过 fetch 直连 webServer JSON 路由（不走 host.call / LLM）
- * - UI: 抽屉式面板 + Tab 栏（服务 / 设置），对标 workspace-explorer 视觉风格
+ * 结构（M1 迁移后）:
+ * - `ServiceConsoleTab`：tab 内容体（工具条 + 服务列表 + 详情 + Toast）。
+ *   面板的边框/拖拽/停靠/焦点/关闭由右侧栏拥有，这里只画内容。
+ * - `ServiceConsoleEntry`：header 入口按钮，点击由侧栏打开 tab。
+ * - `ServiceConsoleSettings` / `ServiceConsoleIcon`：全局设置页与其导航图标。
+ *
+ * i18n：组件从 slot 注册项的 `locale:` 拿到框架合成的 `t`（按 namespace 类型化），
+ * 语言切换由渲染器按 locale revision 重渲染，不需要手动订阅。
+ * API：fetch 直连 webServer JSON 路由（不走 host.call / LLM）。
  */
 import * as React from 'react'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -14,7 +17,7 @@ import styles from './service-console.module.css'
 import type { ConsoleKey } from './dictionaries'
 import type { Translate } from './i18n'
 
-/** rc.5 框架注入的 namespace 翻译函数（slot 注册项声明 `locale:` 后出现在 props 上） */
+/** rc.5 框架注入的 namespace 翻译函数（注册项声明 `locale:` 后出现在 props 上） */
 export type ConsoleT = Translate
 
 // ---------- DSH 服务注入 ----------
@@ -45,26 +48,6 @@ async function api<T>(path: string, payload: Record<string, unknown>): Promise<T
   try { return JSON.parse(text || '{}') as T } catch { throw new Error('bad JSON HTTP ' + res.status) }
 }
 interface Envelope<T> { ok: boolean; data?: T; error?: { code?: string; message?: string } }
-
-// ---------- 共享状态（面板开关 + 当前会话 id） ----------
-// sessionId：header 入口是 session 作用域 slot，天然带标准 props `sessionId`；
-// 面板（root 作用域 shell.overlay）没有会话身份，因此由入口写入、面板读取，
-// 让 Host 的「本次对话」归属按台账 sessionKey 收窄（A3）。
-const store: { open: boolean; sessionId: string | null; listeners: Set<(v: boolean) => void> } = {
-  open: false,
-  sessionId: null,
-  listeners: new Set(),
-}
-function subscribeOpen(fn: (v: boolean) => void): () => void { store.listeners.add(fn); return () => { store.listeners.delete(fn) } }
-function setOpen(v: boolean): void { store.open = v; store.listeners.forEach((l) => l(v)) }
-function toggleOpen(): void { setOpen(!store.open) }
-function closePanel(): void { setOpen(false) }
-
-/**
- * 公开的开合集成点（供快捷键、其他插件与 GUI 冒烟使用）。
- * 面板的可见性只由 store 决定，任何入口都走同一份状态，不会出现两份真相。
- */
-export const consolePanel = { open: (): void => setOpen(true), close: closePanel, toggle: toggleOpen }
 
 // ---------- 归属 badge 色彩 ----------
 type OwnershipLevel = 'conversation-confirmed' | 'workspace-inferred' | 'other-local' | 'unknown' | 'protected'
@@ -113,53 +96,14 @@ const SCOPE_KEY: Record<ServiceScope, ConsoleKey> = {
 }
 const DEFAULT_CONFIG_UI: ConfigData = { refreshInterval: 5000, defaultScope: 'workspace', gracefulTimeout: 3000, showUnknown: true, forceKill: false }
 
-// ---------- 测量弹窗位置（header 底部 → composer 顶部） ----------
-/**
- * rc.5 起每个 slot 渲染点都是 `[data-slot]` 的 `display: contents` 锚点
- * （`dsh-client-ui-renderer` 的 ANCHOR_STYLE）——它没有布局盒，
- * `getBoundingClientRect()` 全 0。必须量锚点里真正的元素子节点，
- * 否则面板恒落在 `top: 8px` 并压住会话 header。
- */
-function realBox(anchor: Element | null): HTMLElement | null {
-  if (anchor === null) return null
-  const candidate = (anchor.firstElementChild ?? anchor) as HTMLElement
-  const rect = candidate.getBoundingClientRect()
-  return rect.height > 0 || rect.width > 0 ? candidate : null
-}
-
-interface PopupAnchors {
-  header: HTMLElement | null
-  composer: HTMLElement | null
-}
-
-function popupAnchors(): PopupAnchors {
-  return {
-    header: realBox(document.querySelector('[data-slot="conversation.session.header"]')),
-    composer: realBox(document.querySelector('[data-composer-card]')),
-  }
-}
-
-function measurePopup(): { top: number; height: number } {
-  const vh = window.innerHeight
-  const { header, composer } = popupAnchors()
-  const top = header ? Math.round(header.getBoundingClientRect().bottom) + 8 : 48
-  const composerTop = composer ? Math.round(composer.getBoundingClientRect().top) - 8 : vh - 48
-  const bottomLimit = composerTop > top ? composerTop : vh - 48
-  return { top, height: Math.max(280, bottomLimit - top) }
-}
-
 // =====================================================================
-//  Header 入口按钮
+//  Header 入口按钮（点击由侧栏打开 tab；入口与 tab 共享同一份侧栏状态）
 // =====================================================================
-export function ServiceConsoleEntry({ t, sessionId }: { t: ConsoleT; sessionId?: string | null }): React.ReactElement {
-  const [on, setOn] = React.useState(store.open)
-  React.useEffect(() => subscribeOpen(setOn), [])
-  // 会话切换时更新共享 store（面板据此把 sessionId 发给 Host）
-  React.useEffect(() => { store.sessionId = sessionId ?? null }, [sessionId])
+export function ServiceConsoleEntry({ t, openConsole }: { t: ConsoleT; openConsole: () => void }): React.ReactElement {
   return (
-    <button type="button" className={styles.headerBtn + (on ? ' ' + styles.headerBtnOn : '')}
-      data-dsh-sc="entry" data-dsh-sc-on={on ? 'true' : 'false'}
-      onClick={toggleOpen} title={t('entry.tip')} aria-label={t('entry.tip')}>
+    <button type="button" className={styles.headerBtn}
+      data-dsh-sc="entry"
+      onClick={openConsole} title={t('entry.tip')} aria-label={t('entry.tip')}>
       <span>{t('entry.label')}</span>
       <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">
         <rect x={2} y={3} width={12} height={10} rx={1.5} fill="none" stroke="currentColor" strokeWidth={1.3} />
@@ -193,7 +137,7 @@ export function ServiceConsoleIcon({ size }: SettingsSectionIconProps): React.Re
 }
 
 // =====================================================================
-//  设置页（注册到 DSH settings.section；面板设置 tab 复用，onSaved 回传给面板）
+//  设置页（注册到 DSH settings.section：全局，无会话也能改配置）
 // =====================================================================
 export interface SettingsProps { onSaved?: (config: ConfigData) => void }
 export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: ConsoleT }): React.ReactElement {
@@ -214,7 +158,7 @@ export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: Cons
       })
       .catch(() => {})
   }
-  if (!config) return <div className={styles.setPage}><div className={styles.note}>Loading…</div></div>
+  if (!config) return <div className={styles.setPage} data-dsh-sc="settings"><div className={styles.note}>Loading…</div></div>
   return (
     <div className={styles.setPage} data-dsh-sc="settings">
       <div className={styles.setSection}>{tr('settings.general')}</div>
@@ -291,15 +235,18 @@ export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: Cons
 }
 
 // =====================================================================
-//  主面板（抽屉式，对标 workspace-explorer）
+//  控制台 tab 内容体（右侧栏拥有面板外壳，这里只有工具条 + 列表 + 详情）
 // =====================================================================
-export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement | null {
+export interface ConsoleTabProps {
+  t: ConsoleT
+  /** 调用方会话 id（注入自框架的 session 作用域 inject face） */
+  sessionId: string
+  /** tab 是否可见（侧栏折叠 / 后台会话时为 false）——不可见时停止扫描与轮询 */
+  visible: boolean
+}
+
+export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): React.ReactElement {
   const tr = t
-  const [on, setOn] = React.useState(store.open)
-  const [shown, setShown] = React.useState(false)
-  const [closing, setClosing] = React.useState(false)
-  const [rect, setRect] = React.useState({ top: 48, height: 480 })
-  const [tab, setTab] = React.useState<'services' | 'settings'>('services')
   const [query, setQuery] = React.useState('')
   const [view, setView] = React.useState<{ phase: string; at: string | null; data: ScanData | null; err: string | null }>({
     phase: 'idle', at: null, data: null, err: null,
@@ -320,49 +267,11 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
   const [pending, setPending] = React.useState(false)
   const timeoutRef = React.useRef<(() => void) | null>(null)
 
-  // 语言切换无需手动订阅：rc.5 渲染器按 locale revision 重渲染每个 outlet，
-  // 条目体在新区 revision 上重新派生 `t` seat（旧实现的 setLangTick 已删除）。
-  React.useEffect(() => subscribeOpen(setOn), [])
-
-  // 打开/收起动画
-  React.useEffect(() => {
-    if (on) {
-      setClosing(false)
-      setShown(false)
-      const raf = requestAnimationFrame(() => setShown(true))
-      return () => cancelAnimationFrame(raf)
-    }
-    setShown(false)
-    setClosing(true)
-    const t = setTimeout(() => setClosing(false), 200)
-    return () => clearTimeout(t)
-  }, [on])
-
-  // Esc 关闭
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closePanel() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
-
-  // 动态测量弹窗位置
-  React.useEffect(() => {
-    const update = (): void => setRect(measurePopup())
-    update()
-    const ro = new ResizeObserver(update)
-    const { header, composer } = popupAnchors()
-    if (header) ro.observe(header)
-    if (composer) ro.observe(composer)
-    window.addEventListener('resize', update)
-    return () => { ro.disconnect(); window.removeEventListener('resize', update) }
-  }, [])
-
   // 定时器清理
   React.useEffect(() => () => { timeoutRef.current?.() }, [])
 
-  // 加载配置（每次打开面板刷新；defaultScope 仅在用户未手动切换时生效）
+  // 加载配置（挂载即读；defaultScope 仅在用户未手动切换时生效）
   React.useEffect(() => {
-    if (!on) return
     api<Envelope<{ config: ConfigData }>>('config', {})
       .then((res) => {
         const c = res?.data?.config ?? null
@@ -371,7 +280,7 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
         if (!scopeTouched.current) setScope(c.defaultScope)
       })
       .catch(() => {})
-  }, [on])
+  }, [])
 
   // ---------- 扫描 ----------
   const scan = React.useCallback(() => {
@@ -381,23 +290,20 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
     timeoutRef.current = timerCtx?.timeout(() => {
       setView((v) => (v.phase === 'scanning' ? { phase: 'timeout', at, data: v.data, err: 'timeout' } : v))
     }, 8000) ?? null
-    api<Envelope<ScanData>>('services/scan', { sessionId: store.sessionId ?? undefined })
+    api<Envelope<ScanData>>('services/scan', { sessionId })
       .then((res) => { timeoutRef.current?.(); timeoutRef.current = null; setView({ phase: 'done', at, data: res?.data ?? null, err: null }) })
       .catch((e: Error) => { timeoutRef.current?.(); timeoutRef.current = null; setView({ phase: 'error', at, data: null, err: String(e?.message || e) }) })
-  }, [])
+  }, [sessionId])
 
-  React.useEffect(() => { if (on && view.phase === 'idle') scan() }, [on, scan, view.phase])
+  React.useEffect(() => { if (visible && view.phase === 'idle') scan() }, [visible, scan, view.phase])
 
-  // 自动轮询（FR-07）：按 refreshInterval 重扫；面板关闭/切到设置 tab 即取消，
-  // 扫描进行中不叠新定时器（scan 结束 phase 变化后重新武装）
+  // 自动轮询（FR-07）：仅在 tab 可见时按 refreshInterval 重扫；扫描进行中不叠新定时器
   React.useEffect(() => {
-    if (!on || tab !== 'services' || !config) return
+    if (!config || !visible) return
     if (!config.refreshInterval || view.phase === 'scanning') return
     const cancel = timerCtx?.timeout(() => scan(), config.refreshInterval)
     return () => { cancel?.() }
-  }, [on, tab, config, view.phase, scan])
-
-  if (!on && !closing) return null
+  }, [config, visible, view.phase, scan])
 
   // ---------- 操作 ----------
   const runAction = (svc: Service, action: string): void => {
@@ -451,10 +357,15 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
     )
   }
 
-  // ---------- 服务列表 body ----------
-  const servicesBody = (
-    <>
-      <div className={styles.filterRow}>
+  return (
+    <div className={styles.console}
+      data-dsh-sc="panel"
+      data-dsh-sc-phase={view.phase}
+      data-dsh-sc-session={sessionId}>
+      {toast ? (
+        <Toast key={toast.seq} text={toast.text} tone={toast.tone} onDone={() => setToast(null)} />
+      ) : null}
+      <div className={styles.toolbar}>
         <div className={styles.segGroup} role="group" aria-label={tr('settings.defaultScope')}>
           {(['conversation', 'workspace', 'machine'] as const).map((s) => (
             <button key={s} type="button"
@@ -465,6 +376,9 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
             </button>
           ))}
         </div>
+        <ButtonRefresh t={tr} onClick={scan} />
+      </div>
+      <div className={styles.filterRow}>
         <input className={styles.filter} type="text" value={query}
           placeholder={tr('search.ph')} onChange={(e) => setQuery(e.target.value)} />
         {query !== '' ? (
@@ -480,169 +394,117 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
           {scope === 'machine' ? '⚠ ' + tr('scope.machineWarn') : tr('panel.subtitle')}
         </span>
       </div>
-      {view.phase === 'scanning' ? (
-        <div className={styles.note}><span className={styles.spin} />{tr('status.scanning')}</div>
-      ) : view.phase === 'error' || view.phase === 'timeout' ? (
-        <div className={styles.noteErr}>{tr('status.error')}: {view.err}</div>
-      ) : null}
-      {(view.data?.partialWarnings ?? []).map((w, i) => (
-        <div key={`w${i}`} className={styles.noteWarn}>⚠ {w}</div>
-      ))}
-      {rows.length === 0 && view.phase === 'done' ? (
-        <div className={styles.empty}>{tr('svc.noSvc')}</div>
-      ) : (
-        rows.map((svc) => {
-          const level = ownershipLevel(svc.ownership)
-          const badgeColor = OWNERSHIP_COLOR[level]
-          const badgeKey = OWNERSHIP_KEY[level]
-          const ports = svc.listeners.map((l) => String(l.port)).join(', ')
-          const url = svc.listeners.map((l) => l.url).filter(Boolean)[0] ?? null
-          const canControl = !svc.protected
-          const isConfirming = confirming?.id === svc.id
-          const result = opResult?.id === svc.id ? opResult : null
-          return (
-            <div key={svc.id} className={styles.row} data-dsh-sc="row" data-dsh-sc-ownership={level} data-dsh-sc-ports={ports}>
-              <div className={styles.rowMain}>
-                <span className={styles.rowDot} style={{ color: badgeColor }}>●</span>
-                <span className={styles.rowName}>{svc.name}</span>
-                <span className={styles.rowMeta}>:{ports} · pid {svc.pid}</span>
-                <span className={styles.badge} style={{ color: badgeColor }}>{tr(badgeKey)}</span>
-                {svc.restartable ? <span className={styles.badge} style={{ color: 'var(--dsw-alias-state-success-primary, #4ade80)' }}>↻</span> : null}
-                {url ? (
-                  <a className={styles.rowAct} href={url} target="_blank" rel="noreferrer"
-                    title={url} onClick={(e) => e.stopPropagation()}>
-                    <svg viewBox="0 0 16 16" width={12} height={12}><path d="M6.5 3.5h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3M9 2.5h4.5V7M13.5 2.5L7.5 8.5" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" /></svg>
-                  </a>
-                ) : null}
-                <span className={styles.spacer} />
-                {canControl ? (
+      <div className={styles.scroll}>
+        {view.phase === 'scanning' ? (
+          <div className={styles.note}><span className={styles.spin} />{tr('status.scanning')}</div>
+        ) : view.phase === 'error' || view.phase === 'timeout' ? (
+          <div className={styles.noteErr}>{tr('status.error')}: {view.err}</div>
+        ) : null}
+        {(view.data?.partialWarnings ?? []).map((w, i) => (
+          <div key={`w${i}`} className={styles.noteWarn}>⚠ {w}</div>
+        ))}
+        {rows.length === 0 && view.phase === 'done' ? (
+          <div className={styles.empty}>{tr('svc.noSvc')}</div>
+        ) : (
+          rows.map((svc) => {
+            const level = ownershipLevel(svc.ownership)
+            const badgeColor = OWNERSHIP_COLOR[level]
+            const badgeKey = OWNERSHIP_KEY[level]
+            const ports = svc.listeners.map((l) => String(l.port)).join(', ')
+            const url = svc.listeners.map((l) => l.url).filter(Boolean)[0] ?? null
+            const canControl = !svc.protected
+            const isConfirming = confirming?.id === svc.id
+            const result = opResult?.id === svc.id ? opResult : null
+            return (
+              <div key={svc.id} className={styles.row} data-dsh-sc="row" data-dsh-sc-ownership={level} data-dsh-sc-ports={ports}>
+                <div className={styles.rowMain}>
+                  <span className={styles.rowDot} style={{ color: badgeColor }}>●</span>
+                  <span className={styles.rowName}>{svc.name}</span>
+                  <span className={styles.rowMeta}>:{ports} · pid {svc.pid}</span>
+                  <span className={styles.badge} style={{ color: badgeColor }}>{tr(badgeKey)}</span>
+                  {svc.restartable ? <span className={styles.badge} style={{ color: 'var(--dsw-alias-state-success-primary, #4ade80)' }}>↻</span> : null}
+                  {url ? (
+                    <a className={styles.rowAct} href={url} target="_blank" rel="noreferrer"
+                      title={url} onClick={(e) => e.stopPropagation()}>
+                      <svg viewBox="0 0 16 16" width={12} height={12}><path d="M6.5 3.5h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3M9 2.5h4.5V7M13.5 2.5L7.5 8.5" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </a>
+                  ) : null}
+                  <span className={styles.spacer} />
+                  {canControl ? (
+                    <button type="button" className={styles.rowBtn}
+                      onClick={(e) => { e.stopPropagation(); runAction(svc, 'stop') }}>
+                      {isConfirming && confirming!.action === 'stop' ? tr('confirm.stop') : tr('action.stop')}
+                    </button>
+                  ) : null}
+                  {svc.restartable && canControl ? (
+                    <button type="button" className={styles.rowBtn}
+                      onClick={(e) => { e.stopPropagation(); runAction(svc, 'restart') }}>
+                      {isConfirming && confirming!.action === 'restart' ? tr('confirm.restart') : tr('action.restart')}
+                    </button>
+                  ) : null}
                   <button type="button" className={styles.rowBtn}
-                    onClick={(e) => { e.stopPropagation(); runAction(svc, 'stop') }}>
-                    {isConfirming && confirming!.action === 'stop' ? tr('confirm.stop') : tr('action.stop')}
+                    onClick={(e) => { e.stopPropagation(); setExpanded(expanded === svc.id ? null : svc.id) }}>
+                    {expanded === svc.id ? '▾' : tr('action.detail')}
                   </button>
+                </div>
+                <div className={styles.rowSub}>
+                  {(svc.commandSummary ? svc.commandSummary.slice(0, 100) : '(?)') +
+                    (svc.commandSummary && svc.commandSummary.length > 100 ? '…' : '')}
+                </div>
+                {svc.cwd ? <div className={styles.rowSub}>{svc.cwd}</div> : null}
+                {result ? (
+                  <div className={result.ok ? styles.okText : styles.errText}>
+                    {result.ok ? '✅ ' : '⛔ '}{result.text}
+                  </div>
                 ) : null}
-                {svc.restartable && canControl ? (
-                  <button type="button" className={styles.rowBtn}
-                    onClick={(e) => { e.stopPropagation(); runAction(svc, 'restart') }}>
-                    {isConfirming && confirming!.action === 'restart' ? tr('confirm.restart') : tr('action.restart')}
-                  </button>
+                {isConfirming ? (
+                  <div className={styles.confirmRow}>
+                    <span className={styles.confirmTxt}>
+                      {tr('confirm.txt', { name: svc.name, pid: String(svc.pid), action: confirming!.action === 'stop' ? tr('action.stop') : tr('action.restart') })}
+                    </span>
+                    <button type="button" className={styles.confirmOk} disabled={pending}
+                      onClick={() => confirmAction(svc, confirming!.action)}>
+                      {pending ? tr('action.pending') : tr('action.confirm')}
+                    </button>
+                    <button type="button" className={styles.confirmCancel}
+                      onClick={() => setConfirming(null)}>{tr('action.cancel')}</button>
+                  </div>
                 ) : null}
-                <button type="button" className={styles.rowBtn}
-                  onClick={(e) => { e.stopPropagation(); setExpanded(expanded === svc.id ? null : svc.id) }}>
-                  {expanded === svc.id ? '▾' : tr('action.detail')}
-                </button>
+                {expanded === svc.id ? (
+                  <div className={styles.detailBox} role="region" aria-label={tr('detail.title')}>
+                    <div className={styles.detailHead}>
+                      <span>{tr('detail.title')}</span>
+                      <span className={styles.detailAccent}>{tr('detail.serviceRecord')}</span>
+                    </div>
+                    <div className={styles.detailGrid}>
+                      <div><span className={styles.detailLabel}>{tr('detail.serviceId')}</span><code>{svc.id}</code></div>
+                      <div><span className={styles.detailLabel}>{tr('detail.process')}</span><code>PID {svc.pid} · PGID {String(svc.processGroupId ?? '-')}</code></div>
+                      <div><span className={styles.detailLabel}>{tr('detail.parent')}</span><code>PPID {String(svc.parentPid ?? '-')}</code></div>
+                      <div><span className={styles.detailLabel}>{tr('detail.started')}</span><code>{String(svc.startedAt ?? '-')}</code></div>
+                    </div>
+                    <div className={styles.evidenceBlock}>
+                      <span className={styles.detailLabel}>{tr('detail.evidence')}</span>
+                      {svc.ownershipEvidence.length
+                        ? svc.ownershipEvidence.map((ev, i) => <div key={i} className={styles.evidenceItem}><span className={styles.evidenceArrow}>↳</span>{ev}</div>)
+                        : <div className={styles.rowSub}>—</div>}
+                    </div>
+                  </div>
+                ) : null}
               </div>
-              <div className={styles.rowSub}>
-                {(svc.commandSummary ? svc.commandSummary.slice(0, 100) : '(?)') +
-                  (svc.commandSummary && svc.commandSummary.length > 100 ? '…' : '')}
-              </div>
-              {svc.cwd ? <div className={styles.rowSub}>{svc.cwd}</div> : null}
-              {result ? (
-                <div className={result.ok ? styles.okText : styles.errText}>
-                  {result.ok ? '✅ ' : '⛔ '}{result.text}
-                </div>
-              ) : null}
-              {isConfirming ? (
-                <div className={styles.confirmRow}>
-                  <span className={styles.confirmTxt}>
-                    {tr('confirm.txt', { name: svc.name, pid: String(svc.pid), action: confirming!.action === 'stop' ? tr('action.stop') : tr('action.restart') })}
-                  </span>
-                  <button type="button" className={styles.confirmOk} disabled={pending}
-                    onClick={() => confirmAction(svc, confirming!.action)}>
-                    {pending ? tr('action.pending') : tr('action.confirm')}
-                  </button>
-                  <button type="button" className={styles.confirmCancel}
-                    onClick={() => setConfirming(null)}>{tr('action.cancel')}</button>
-                </div>
-              ) : null}
-              {expanded === svc.id ? (
-                <div className={styles.detailBox} role="region" aria-label={tr('detail.title')}>
-                  <div className={styles.detailHead}>
-                    <span>{tr('detail.title')}</span>
-                    <span className={styles.detailAccent}>{tr('detail.serviceRecord')}</span>
-                  </div>
-                  <div className={styles.detailGrid}>
-                    <div><span className={styles.detailLabel}>{tr('detail.serviceId')}</span><code>{svc.id}</code></div>
-                    <div><span className={styles.detailLabel}>{tr('detail.process')}</span><code>PID {svc.pid} · PGID {String(svc.processGroupId ?? '-')}</code></div>
-                    <div><span className={styles.detailLabel}>{tr('detail.parent')}</span><code>PPID {String(svc.parentPid ?? '-')}</code></div>
-                    <div><span className={styles.detailLabel}>{tr('detail.started')}</span><code>{String(svc.startedAt ?? '-')}</code></div>
-                  </div>
-                  <div className={styles.evidenceBlock}>
-                    <span className={styles.detailLabel}>{tr('detail.evidence')}</span>
-                    {svc.ownershipEvidence.length
-                      ? svc.ownershipEvidence.map((ev, i) => <div key={i} className={styles.evidenceItem}><span className={styles.evidenceArrow}>↳</span>{ev}</div>)
-                      : <div className={styles.rowSub}>—</div>}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          )
-        })
-      )}
-    </>
-  )
-
-  // ---------- 设置 body ----------
-  const settingsBody = <ServiceConsoleSettings t={tr} onSaved={setConfig} />
-
-  return (
-    <div className={styles.layer}>
-      {toast ? (
-        <Toast key={toast.seq} text={toast.text} tone={toast.tone} onDone={() => setToast(null)} />
-      ) : null}
-      {/* data-window-drag-exclude：rc.5 起 macOS Desktop 只对 data-window-drag 行内
-          的控件自动 no-drag；浮层覆盖拖拽行（会话 header）时必须自己声明排除区，
-          否则在面板上按下会拖动窗口。放在可见交互盒（.popup）上，不是 click-through 的 .layer。 */}
-      <div className={styles.popup + (shown ? ' ' + styles.popupOn : '')}
-        data-window-drag-exclude
-        data-dsh-sc="panel"
-        data-dsh-sc-phase={view.phase}
-        data-dsh-sc-tab={tab}
-        style={{ top: rect.top, height: rect.height }}>
-        {/* Head */}
-        <div className={styles.head}>
-          <span className={styles.headIco}>
-            <svg viewBox="0 0 16 16" width={17} height={17} aria-hidden="true">
-              <rect x={2} y={3} width={12} height={10} rx={1.5} fill="none" stroke="currentColor" strokeWidth={1.3} />
-              <path d="M5 7h6M5 10h4" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" />
-            </svg>
-          </span>
-          <div className={styles.headTitle}>{tr('panel.title')}</div>
-          <button type="button" className={styles.icoBtn} onClick={scan} title={tr('status.lastScan')} aria-label={tr('status.lastScan')}>
-            <svg viewBox="0 0 16 16" width={14} height={14}><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89M13.5 1.5v3h-3" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" /></svg>
-          </button>
-          <button type="button" className={styles.icoBtn} onClick={closePanel} title={tr('action.cancel')} aria-label={tr('action.cancel')}>
-            <svg viewBox="0 0 16 16" width={14} height={14}><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" /></svg>
-          </button>
-        </div>
-        {/* Tab 栏 */}
-        <div className={styles.tabs} role="tablist">
-          <button type="button" role="tab" data-dsh-sc-tabbtn="services" aria-selected={tab === 'services'}
-            className={styles.tab + (tab === 'services' ? ' ' + styles.tabOn : '')}
-            onClick={() => setTab('services')}>
-            <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">
-              <rect x={2} y={3} width={12} height={10} rx={1.5} fill="none" stroke="currentColor" strokeWidth={1.3} />
-              <path d="M5 7h6M5 10h4" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" />
-            </svg>
-            <span>{tr('tab.services')}</span>
-            <span className={styles.tabInd} />
-          </button>
-          <button type="button" role="tab" data-dsh-sc-tabbtn="settings" aria-selected={tab === 'settings'}
-            className={styles.tab + (tab === 'settings' ? ' ' + styles.tabOn : '')}
-            onClick={() => setTab('settings')}>
-            <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">
-              <circle cx={8} cy={8} r={2.5} fill="none" stroke="currentColor" strokeWidth={1.3} />
-              <path d="M8 4.3V2.9M8 13.1v-1.4M4.3 8H2.9M13.1 8h-1.4M5.2 5.2L4.1 4.1M11.9 11.9l-1.1-1.1M5.2 10.8L4.1 11.9M11.9 4.1l-1.1 1.1" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" />
-            </svg>
-            <span>{tr('tab.settings')}</span>
-            <span className={styles.tabInd} />
-          </button>
-        </div>
-        {/* Body */}
-        <div className={styles.tabBody}>
-          {tab === 'services' ? servicesBody : settingsBody}
-        </div>
+            )
+          })
+        )}
       </div>
     </div>
+  )
+}
+
+/** 刷新按钮（小、无文案，供工具条复用） */
+function ButtonRefresh({ t, onClick }: { t: ConsoleT; onClick: () => void }): React.ReactElement {
+  return (
+    <button type="button" className={styles.icoBtn} onClick={onClick}
+      title={t('status.lastScan')} aria-label={t('status.lastScan')}>
+      <svg viewBox="0 0 16 16" width={14} height={14}><path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89M13.5 1.5v3h-3" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" /></svg>
+    </button>
   )
 }

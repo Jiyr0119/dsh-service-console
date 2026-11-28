@@ -40,7 +40,7 @@
 dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 ```
 
-安装后刷新 DSH Web UI——会话头部出现 `🖥 SC` 入口，点击打开控制台面板。
+安装后刷新 DSH Web UI——会话头部出现 `服务` 入口，点击把控制台作为**右侧栏 tab** 打开（停靠、浮动、拖宽、按会话记忆布局都由侧栏拥有）。
 
 > 注意：插件被 dsh-market/awesome 收录 ≠ 浏览器自动出现 UI。本包同时提供 Host 路由与浏览器 bundle，`dsh plugin add` 后面板即可用。支持 macOS / Linux；Windows 暂不支持。
 

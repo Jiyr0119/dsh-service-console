@@ -38,7 +38,7 @@ Native package (recommended):
 dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 ```
 
-Then refresh the DSH web UI — a `🖥 SC` entry appears in the conversation header and opens the console panel.
+Then refresh the DSH web UI — a `Services` entry appears in the conversation header and opens the console as a **right-Sidebar tab** (dock, float, resize, and per-session layout are the sidebar's).
 
 > Note: a plugin being listed in dsh-market/awesome does not mean its UI auto-appears — this package ships both Host routes and a browser bundle, so after `dsh plugin add` the panel is present. Works on macOS / Linux; Windows is not supported yet.
 

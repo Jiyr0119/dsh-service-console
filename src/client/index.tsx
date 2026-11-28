@@ -1,34 +1,45 @@
 /**
- * dsh-service-console — Client 入口（原生包 v2）
+ * dsh-service-console — Client 入口（rc.5 右侧栏页面型 tab）
  *
- * 架构对齐 dsh-workspace-explorer:
- * - 通过 locale.register + locale.bind 实现国际化（词典键编译期校验）
- * - 通过 webServer JSON 路由调用 Host（fetch 直连，不走 host.call / LLM）
- * - 注册 DSH 设置壳的 settings.section 页
- * - 注册 shell.overlay 抽屉面板 + header 入口按钮
- *
- * 类型化（P0-5）：ctx 来自 @deepseek-ai/cordis，ctx.slots / ctx.locale /
- * SlotMap 键均由平台类型包增广；平台包仅 type-only 导入，构建时擦除。
+ * 架构（M1 迁移后）:
+ * - 控制台是**右侧栏的一个页面型 tab**：静态类型注册（stage one）+
+ *   `sidebar.right.pane.tab` / `.title` 的 keyed 注册（stage two）。
+ *   面板的边框、拖拽、停靠、焦点、持久化、关闭全部由侧栏拥有——插件只剩内容。
+ * - i18n 走 slot 注册项的 `locale:` 选项（框架合成的 `t` seat），
+ *   不再需要模块级 bind 与手动订阅。
+ * - 设置页仍是全局 `settings.section`（无会话也能改配置）。
+ * - API 通过 fetch 直连 webServer JSON 路由（不走 host.call / LLM）。
  */
 import type { Context } from '@deepseek-ai/cordis'
-// 平台类型增广（SlotMap / Context.slots / Context.locale）——type-only，不进 bundle
+import type { ReactNode } from 'react'
+import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+// 平台类型增广（SlotMap / Context.sidebarRight / LocaleNamespaceMap）——type-only，不进 bundle
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
   ServiceConsoleEntry,
   ServiceConsoleIcon,
-  ServiceConsolePanel,
   ServiceConsoleSettings,
+  ServiceConsoleTab,
   bindTimer,
-  consolePanel,
 } from './ServiceConsole'
 import { attachLocale, type Translate } from './i18n'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
 
-// 把本插件词典并入平台 LocaleNamespaceMap：register(ns, dicts) 与 bind(ns)
+/** 词典命名空间（与 LocaleNamespaceMap 合并、各注册项的 `locale:` 一致） */
+export const NS = 'dsh-service-console'
+/** tab 类型的实现身份：全局唯一，同时是 stage-two 三个 seat 的 dispatch key（**不是** kind） */
+export const TAB_ID = '@jiyr0119/dsh-service-console'
+/** 页面类型判别值：`openTab` 用它，tab 记录里存的也是它 */
+export const TAB_KIND = 'service-console'
+
+// 本插件词典并入平台 LocaleNamespaceMap：register(ns, dicts) 与 bind(ns)
 // 从此按 ConsoleKey 做键域校验（缺键/多键/拼写错误都是编译错误）。
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -36,9 +47,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-const NS = 'dsh-service-console'
+/**
+ * 页面参数（M10 快捷键 / 第三方入口用得上）：
+ * 打开已存在的 console tab 时通过 navigation.params 传焦点意图，无需新的打开路径。
+ */
+declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
+  interface SidebarRightTabParamsMap {
+    'service-console': { readonly focus?: 'services' | 'settings' } | undefined
+  }
+}
 
-/** cordis-plugin-timer 未随本包安装类型；客户端只用 timeout 一种能力，结构化声明 */
+/** cordis-plugin-timer 的最小结构化面（客户端只用 timeout） */
 interface TimerLike {
   timeout(callback: () => void, delay: number): () => void
 }
@@ -50,27 +69,109 @@ function labelFn(key: ConsoleKey): string {
   return labelT ? labelT(key) : key
 }
 
+/**
+ * 幂等注册：桌面 dshmarket 热更新会把插件装载两次，第二次 `register` 抛
+ * `tab type id … already registered` / `slot … already registered`。
+ * cordis 会 rethrow effect 建立期的异常并中止整个 apply——那会让入口、设置页
+ * 一起消失。这里把重复视为「已由存活实例注册」跳过并留痕（与 i18n 的幂等一致）。
+ */
+function registerSafely(label: string, register: () => (() => void) | void): () => void {
+  try {
+    const dispose = register()
+    return typeof dispose === 'function' ? dispose : () => {}
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (!/already registered|already has/i.test(message)) {
+      console.warn(`[dsh-service-console] ${label} failed:`, message)
+    }
+    return () => {}
+  }
+}
+
+/** 引导页卡片的图标：`ComponentType<IconProps>`（size/className），与 settings 图标不同型 */
+function ConsoleGlyph({ size = 16, className }: IconProps): ReactNode {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} className={className} aria-hidden="true" fill="none">
+      <rect x={2.25} y={3.25} width={11.5} height={8.5} rx={2} stroke="currentColor" strokeWidth={1.3} />
+      <path d="M5 6.25 6.9 7.75 5 9.25" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.4 9.25H11" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+type TabBodyProps = PropsLocale<typeof NS> & {
+  readonly sessionId: string
+  /** 框架注入的 tab 信息读取器（slot 级 inject face，非本注册的 inject） */
+  readonly useTabInfo: () => { readonly tab: { readonly visible: boolean } }
+}
+type TabTitleProps = PropsLocale<typeof NS>
+
+/**
+ * tab 内容体：会话 id 由框架的 inject face 注入（不读全局 mounted，后台会话也正确）。
+ * `tab.visible` 是平台为「折叠 / 后台会话」提供的信号——不可见时停止扫描与轮询，
+ * 否则隐藏的面板仍每 5s 打一次本机 lsof。
+ */
+function ServiceConsoleBody({ t, sessionId, useTabInfo }: TabBodyProps): ReactNode {
+  const { tab } = useTabInfo()
+  return <ServiceConsoleTab t={t} sessionId={sessionId} visible={tab.visible} />
+}
+
+/** 标签标题：注册后语言切换即时生效（未注册则用开 tab 时捕获的文案） */
+function ServiceConsoleTitle({ t }: TabTitleProps): ReactNode {
+  // data 属性是 GUI 冒烟（M15）的稳定断言点：菜单/芯片的内部标记由平台拥有
+  return <span data-dsh-sc-title>{t('panel.title')}</span>
+}
+
 export default {
-  inject: ['slots', 'timer'],
+  inject: ['slots', 'timer', 'locale', 'sidebarRight', 'sidebarRightTabs'],
   apply(ctx: ClientContext) {
     bindTimer(ctx.timer)
 
     // ---------- i18n：词典注册（桌面 locale 晚到 / 双装载安全） ----------
     // 组件文案由 rc.5 框架合成的 `t` seat 提供（下面每个注册项声明 `locale: NS`），
     // 语言切换由渲染器按 locale revision 重渲染 outlet——不再需要模块级 bind 与订阅。
-    // 这里只负责：等 locale 服务真正可用后做**类型化对象式**词典注册，并保留一个
-    // 绑定给 slot 的 `label` thunk（列表标签在每次投影时重新读取）。
     attachLocale(ctx, NS, { zh: ZH_DICT, en: EN_DICT }, (t) => {
       labelT = t
     })
 
-    // ---------- 公开集成点：打开/关闭控制台 ----------
+    // ---------- 公开集成点：打开 / 关闭控制台 ----------
     // 一个 DOM 事件既是给未来快捷键（M10）与第三方入口的契约，也是 GUI 冒烟
-    // （M15）里不依赖会话上下文就能打开面板的稳定入口。
+    // （M15）里不依赖组件层级的稳定入口。
+    // 注意：侧栏没有「全局页面」——无会话时 `openTab` 会抛错，必须先判 mounted。
     ctx.effect(() => {
-      const open = (): void => consolePanel.open()
-      const close = (): void => consolePanel.close()
-      const toggle = (): void => consolePanel.toggle()
+      /** 当前屏幕上的 tab（无会话 / store 未 adopted 时返回 undefined，绝不抛） */
+      const openTab = (): { id: TabId } | undefined => {
+        try {
+          const sessionId = ctx.sidebarRight.mounted.getSnapshot()
+          if (sessionId === undefined) return undefined
+          const existing = ctx.sidebarRight.tabsIn(sessionId).find((tab) => tab.kind === TAB_KIND)
+          return existing === undefined ? undefined : { id: existing.id }
+        } catch {
+          return undefined
+        }
+      }
+      const open = (): void => {
+        try {
+          if (ctx.sidebarRight.mounted.getSnapshot() === undefined) return
+          if (openTab() !== undefined) return
+          ctx.sidebarRight.openTab(TAB_KIND)
+        } catch (error) {
+          console.warn('[dsh-service-console] open failed:', String(error))
+        }
+      }
+      const toggle = (): void => {
+        const existing = openTab()
+        if (existing !== undefined) {
+          try { ctx.sidebarRight.close(existing.id) } catch { /* 已关闭 */ }
+          return
+        }
+        open()
+      }
+      const close = (): void => {
+        const existing = openTab()
+        if (existing === undefined) return
+        try { ctx.sidebarRight.close(existing.id) } catch { /* 已关闭 */ }
+      }
       window.addEventListener('dsh-service-console:open', open)
       window.addEventListener('dsh-service-console:close', close)
       window.addEventListener('dsh-service-console:toggle', toggle)
@@ -81,56 +182,108 @@ export default {
       }
     })
 
-    // ---------- Header 入口按钮 ----------
-    ctx.effect(() =>
-      ctx.slots.inject('conversation.session.header.utilities', () =>
-        ctx.slots.register(
+    // ---------- stage one：tab 类型（静态声明） ----------
+    ctx.effect(
+      () => registerSafely('tab type', () => ctx.sidebarRightTabs.register({
+        id: TAB_ID,
+        kind: TAB_KIND,
+        priority: 'extension',
+        title: () => labelFn('panel.title'),
+        guide: [
           {
-            name: 'conversation.session.header.utilities',
-            id: 'dsh-service-console',
-            order: 25,
-            locale: NS,
-            label: () => labelFn('plugin.name'),
+            id: 'open',
+            order: 90,
+            title: () => labelFn('panel.title'),
+            description: () => labelFn('panel.subtitle'),
+            icon: ConsoleGlyph,
           },
-          ServiceConsoleEntry,
-        ),
-      ),
+        ],
+      })),
+      'service-console: tab type',
     )
 
-    // ---------- Shell overlay 抽屉面板 ----------
-    ctx.effect(() =>
-      ctx.slots.inject('shell.overlay', () =>
-        ctx.slots.register(
-          { name: 'shell.overlay', id: 'dsh-service-console-panel', locale: NS },
-          ServiceConsolePanel,
+    // ---------- stage two：body / title（keyed by TAB_ID，不是 kind） ----------
+    ctx.effect(
+      () => registerSafely('tab body', () =>
+        ctx.slots.inject('sidebar.right.pane.tab', () =>
+          ctx.slots.register(
+            {
+              name: 'sidebar.right.pane.tab',
+              key: TAB_ID,
+              locale: NS,
+              inject: (sessionId) => ({ sessionId: String(sessionId) }),
+            },
+            ServiceConsoleBody,
+          ),
         ),
       ),
+      'service-console: tab body',
     )
 
-    // ---------- 设置页 ----------
-    ctx.effect(() =>
-      ctx.slots.inject('settings.section', () =>
-        ctx.slots.register(
-          {
-            name: 'settings.section',
-            id: 'dsh-service-console',
-            order: 35,
-            locale: NS,
-            label: () => labelFn('plugin.name'),
-          },
-          ServiceConsoleSettings,
+    ctx.effect(
+      () => registerSafely('tab title', () =>
+        ctx.slots.inject('sidebar.right.pane.tab.title', () =>
+          ctx.slots.register({ name: 'sidebar.right.pane.tab.title', key: TAB_ID, locale: NS }, ServiceConsoleTitle),
         ),
       ),
+      'service-console: tab title',
+    )
+
+    // ---------- Header 入口按钮：打开 tab（侧栏拥有开合与焦点） ----------
+    ctx.effect(
+      () => registerSafely('header entry', () =>
+        ctx.slots.inject('conversation.session.header.utilities', () =>
+          ctx.slots.register(
+            {
+              name: 'conversation.session.header.utilities',
+              id: 'dsh-service-console',
+              order: 25,
+              locale: NS,
+              label: () => labelFn('plugin.name'),
+              inject: () => ({
+                openConsole: () => {
+                  try {
+                    ctx.sidebarRight.openTab(TAB_KIND)
+                  } catch (error) {
+                    console.warn('[dsh-service-console] openTab failed:', String(error))
+                  }
+                },
+              }),
+            },
+            ServiceConsoleEntry,
+          ),
+        ),
+      ),
+      'service-console: header entry',
+    )
+
+    // ---------- 设置页（全局：无会话也能改配置） ----------
+    ctx.effect(
+      () => registerSafely('settings section', () =>
+        ctx.slots.inject('settings.section', () =>
+          ctx.slots.register(
+            {
+              name: 'settings.section',
+              id: 'dsh-service-console',
+              order: 35,
+              locale: NS,
+              label: () => labelFn('plugin.name'),
+            },
+            ServiceConsoleSettings,
+          ),
+        ),
+      ),
+      'service-console: settings section',
     )
 
     // ---------- 设置页导航图标（rc.5 settings.section.icon：按 section id 对齐） ----------
-    ctx.effect(() =>
-      ctx.slots.inject('settings.section.icon', () =>
-        ctx.slots.register(
-          { name: 'settings.section.icon', id: 'dsh-service-console' },
-          ServiceConsoleIcon,
+    ctx.effect(
+      () => registerSafely('settings icon', () =>
+        ctx.slots.inject('settings.section.icon', () =>
+          ctx.slots.register({ name: 'settings.section.icon', id: 'dsh-service-console' }, ServiceConsoleIcon),
         ),
       ),
+      'service-console: settings icon',
     )
   },
 }

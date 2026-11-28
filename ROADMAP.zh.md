@@ -12,9 +12,9 @@
 |---|---|
 | 版本 | 0.8.0（`engines.dsh: >=0.2.2-rc.5 <0.3.0`，Node ≥ 24.9） |
 | 测试 | 50 个用例：纯函数（发现/归属/脱敏/受保护）→ 契约（真实 `ToolExecution`、slot props、loopback）→ 集成（真实 `lsof` + 临时 HTTP server） |
-| 客户端面 | 3 个 slot：`conversation.session.header.utilities`（入口）、`shell.overlay`（抽屉面板）、`settings.section` + `settings.section.icon`（设置页） |
+| 客户端面 | 右侧栏页面型 tab（`sidebarRightTabs` + `sidebar.right.pane.tab`/`.title`）、`conversation.session.header.utilities`（入口）、`settings.section` + `settings.section.icon`（设置页） |
 | 宿主面 | 6 条 `webServer` JSON 路由（scan/detail/stop/restart/config/actions）、1 个只读模型工具 `service_list`、`tools/result` 台账监听、配置持久化 |
-| 已知缺口 | 面板仍走自造抽屉 + 读其他插件 DOM 量位置；`service_list` 只有通用行；无自动 UI 烟测；Windows 不支持；7 种语言缺词典 |
+| 已知缺口 | `service_list` 只有通用行（无 toolview 卡片）；无 composer 常驻 pill；Windows 不支持；7 种语言缺词典 |
 
 v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段导致「重启」从未可用；面板定位测 `display:contents` 锚点），以及把整条工具链对齐 rc.5。
 
@@ -43,7 +43,7 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 
 | ID | 项 | 内容 | 价值 | 成本 | 风险 |
 |---|---|---|---|---|---|
-| M1 | 右侧栏 tab 迁移 | `ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`/`.tab.title` + `sidebar.right.tab.guide.entry`；删除 `measurePopup()`、全局 open store、抽屉动画、面板内重复的「设置」tab | 可拖宽/停靠/按会话记忆/键盘可达；删掉插件指南明确禁止的「读其他插件 DOM 估位置」 | L | 中（结构性） |
+| M1 | 右侧栏 tab 迁移 ✅ **已完成** | `ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`/`.title` + 引导页入口；抽屉/`measurePopup`/全局 store/重复设置 tab 全部删除；开合与持久化交还侧栏 | 可拖宽/停靠/按会话记忆/键盘可达；删掉插件指南禁止的「读其他插件 DOM 估位置」 | L | 中（结构性） |
 | M2 | `service_list` 聊天卡片（客户端半） | 注册 `tool.call.toolview` keyed `service_list`：一行一个服务（归属 Tag/端口/URL/受保护标记）+ 行内「打开 URL」「停止/重启」（复用同一守卫与二次确认）+「打开控制台」 | 模型的服务清单从文本墙变成可操作卡片，是零跳转的第二入口 | M | 中（meta 持久化需限长；组件抛错会空白，需纯文本兜底） |
 | M3 | composer 常驻 pill | `conversation.composer.dock`：仅当本会话有归属服务时出现「2 services · :3000, :5173」 | 起服务的那一刻就可见，无需开面板 | S–M | 低（无归属时隐藏） |
 | M4 | 采用 primitives | `Tag`/`StateDot`/`SegmentedControl`/`Input`/`DisclosureRow`/`RiskConfirmation`/`SettingsForm`/`useClipboardCopy` 替换手写徽标、分段控件、确认翻转、设置行 | 焦点环/键盘模式/主题 token 自动对齐，升级漂移面归零 | M | 中（先小步替换单个组件） |
