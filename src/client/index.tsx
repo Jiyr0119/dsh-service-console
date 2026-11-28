@@ -29,15 +29,16 @@ import {
   ServiceConsoleTab,
   bindTimer,
 } from './ServiceConsole'
+import { ServiceListCard } from './ServiceListCard'
 import { attachLocale, type Translate } from './i18n'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
 
 /** 词典命名空间（与 LocaleNamespaceMap 合并、各注册项的 `locale:` 一致） */
-export const NS = 'dsh-service-console'
+const NS = 'dsh-service-console'
 /** tab 类型的实现身份：全局唯一，同时是 stage-two 三个 seat 的 dispatch key（**不是** kind） */
-export const TAB_ID = '@jiyr0119/dsh-service-console'
+const TAB_ID = '@jiyr0119/dsh-service-console'
 /** 页面类型判别值：`openTab` 用它，tab 记录里存的也是它 */
-export const TAB_KIND = 'service-console'
+const TAB_KIND = 'service-console'
 
 // 本插件词典并入平台 LocaleNamespaceMap：register(ns, dicts) 与 bind(ns)
 // 从此按 ConsoleKey 做键域校验（缺键/多键/拼写错误都是编译错误）。
@@ -274,6 +275,21 @@ export default {
         ),
       ),
       'service-console: settings section',
+    )
+
+    // ---------- service_list 聊天卡片（tool.call.toolview，key = wire 工具名） ----------
+    // 行内动作与面板同一语义（受保护只读、二次确认、在途去重）；
+    // meta 缺失（旧会话）时卡片回退为纯文本，不抛错。
+    ctx.effect(
+      () => registerSafely('service_list card', () =>
+        ctx.slots.inject('tool.call.toolview', () =>
+          ctx.slots.register(
+            { name: 'tool.call.toolview', key: 'service_list', locale: NS },
+            ServiceListCard,
+          ),
+        ),
+      ),
+      'service-console: service_list card',
     )
 
     // ---------- 设置页导航图标（rc.5 settings.section.icon：按 section id 对齐） ----------

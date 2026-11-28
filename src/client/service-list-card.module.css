@@ -1,0 +1,67 @@
+/* service_list 聊天卡片（与面板同一 token 体系；行内紧凑、不抢对话焦点） */
+
+.card {
+  margin: 6px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.15));
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255,255,255,.03));
+  color: var(--dsw-alias-label-primary, #e8e8e8);
+  font: 12.5px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.summary { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11.5px; }
+
+.head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.title { font-weight: 600; font-size: 12.5px; }
+.spacer { flex: 1; }
+.openConsole {
+  flex: none; height: 24px; padding: 0 8px; border-radius: 6px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
+  background: transparent; color: var(--dsw-alias-label-secondary, #9a9a9a);
+  font: inherit; font-size: 11px; cursor: pointer;
+}
+.openConsole:hover { color: var(--dsw-alias-label-primary, #e8e8e8); background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12)); }
+.openConsole:focus-visible, .action:focus-visible, .link:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6); outline-offset: 1px;
+}
+
+.row { padding: 6px 0; border-top: 1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.12)); }
+.row:first-of-type { border-top: 0; }
+.rowMain { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.dot { font-size: 8px; line-height: 1; flex: none; }
+.name { font-weight: 600; word-break: break-word; }
+.meta { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11px; font-variant-numeric: tabular-nums; }
+.badge { border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; font-size: 10px; font-weight: 500; white-space: nowrap; }
+.link { font-size: 11px; color: var(--dsw-alias-state-business-primary, #4176e6); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+.action {
+  flex: none; height: 22px; padding: 0 7px; border-radius: 6px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
+  background: transparent; color: var(--dsw-alias-label-secondary, #9a9a9a);
+  font: inherit; font-size: 11px; cursor: pointer;
+}
+.action:hover { color: var(--dsw-alias-label-primary, #e8e8e8); background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12)); }
+.empty { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11.5px; padding: 4px 0; }
+.more { color: var(--dsw-alias-label-caption, #8a8a8a); font-size: 10.5px; padding-top: 4px; }
+.text {
+  margin: 4px 0 0; white-space: pre-wrap; word-break: break-word;
+  color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.okText { color: var(--dsw-alias-state-success-primary, #4ade80); font-size: 11px; margin-top: 4px; }
+.error { color: var(--dsw-alias-state-error-primary, #f87171); font-size: 11px; margin-top: 4px; }
+
+@media (prefers-reduced-motion: reduce) { .card { transition: none } }
+
+/* 卡片头部右侧：受保护汇总徽标 + 打开控制台 */
+.accessory { display: inline-flex; align-items: center; gap: 8px; }
+/* 二次确认的主操作（与面板同一危险色） */
+.confirmOk {
+  flex: none; height: 22px; padding: 0 8px; border-radius: 6px;
+  border: none; background: var(--dsw-alias-state-error-primary, #e5484d);
+  color: #fff; font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
+}
+.confirmOk:hover { opacity: .88; }
+.confirmOk:disabled { opacity: .55; cursor: default; }
+.confirmOk:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6); outline-offset: 1px; }

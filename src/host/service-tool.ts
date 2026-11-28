@@ -89,6 +89,16 @@ export function buildServiceTool(deps: ServiceToolDeps) {
                   description: 'True when lifecycle actions on this service are refused (system/DSH-owning processes)',
                 },
                 ports: { type: 'string', required: true, description: 'Comma-separated listening ports' },
+                restartable: {
+                  type: 'boolean',
+                  required: true,
+                  description: 'True when the launch ledger can safely reproduce this service (restart entry point)',
+                },
+                url: {
+                  type: 'string',
+                  required: true,
+                  description: 'Openable localhost URL for the first listener, empty when the service does not listen on a loopback address',
+                },
                 cwd: { type: 'string', required: true, description: 'Working directory of the process, empty when unknown' },
                 evidence: {
                   type: 'array',
@@ -112,6 +122,9 @@ export function buildServiceTool(deps: ServiceToolDeps) {
           ports: s.ports,
           ownership: s.ownership,
           protected: s.protected,
+          restartable: s.restartable,
+          // 只在 loopback 监听时给可点 URL（与面板同一判定），否则 null
+          url: typeof s.url === 'string' && s.url !== '' ? s.url : null,
         })),
       }),
       render: (_args, value) => {
@@ -160,7 +173,9 @@ export function buildServiceTool(deps: ServiceToolDeps) {
         status: s.status,
         ownership: s.ownership,
         protected: s.protected,
+        restartable: s.restartable,
         ports: s.listeners.map((l) => String(l.port)).join(', '),
+        url: s.listeners.map((l) => l.url).filter((u): u is string => typeof u === 'string' && u !== '')[0] ?? '',
         cwd: s.cwd ?? '',
         evidence: [...s.ownershipEvidence],
       }))

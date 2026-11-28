@@ -17,6 +17,8 @@ export declare const ZH_DICT: {
     'status.lastScan': string;
     'status.error': string;
     'svc.noSvc': string;
+    'card.summary': string;
+    'card.more': string;
     'svc.ports': string;
     'svc.pid': string;
     'svc.command': string;
@@ -24,6 +26,7 @@ export declare const ZH_DICT: {
     'action.stop': string;
     'action.restart': string;
     'action.detail': string;
+    'action.open': string;
     'action.confirm': string;
     'action.cancel': string;
     'action.pending': string;
@@ -94,6 +97,8 @@ export declare const EN_DICT: {
     'status.lastScan': string;
     'status.error': string;
     'svc.noSvc': string;
+    'card.summary': string;
+    'card.more': string;
     'svc.ports': string;
     'svc.pid': string;
     'svc.command': string;
@@ -101,6 +106,7 @@ export declare const EN_DICT: {
     'action.stop': string;
     'action.restart': string;
     'action.detail': string;
+    'action.open': string;
     'action.confirm': string;
     'action.cancel': string;
     'action.pending': string;

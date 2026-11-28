@@ -16,6 +16,8 @@ import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import styles from './service-console.module.css'
 import type { ConsoleKey } from './dictionaries'
 import type { Translate } from './i18n'
+import { api, type Envelope } from './api'
+import { OWNERSHIP_COLOR, OWNERSHIP_KEY, ownershipLevel } from './service-list-view'
 
 /** rc.5 框架注入的 namespace 翻译函数（注册项声明 `locale:` 后出现在 props 上） */
 export type ConsoleT = Translate
@@ -37,41 +39,7 @@ function trError(t: ConsoleT, code: string, fallback: string): string {
   return s === key ? fallback : s
 }
 
-// ---------- Host API（fetch 直连，不经过 LLM） ----------
-async function api<T>(path: string, payload: Record<string, unknown>): Promise<T> {
-  const res = await fetch('/dsh-sc/api/' + path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  const text = await res.text().catch(() => '')
-  try { return JSON.parse(text || '{}') as T } catch { throw new Error('bad JSON HTTP ' + res.status) }
-}
-interface Envelope<T> { ok: boolean; data?: T; error?: { code?: string; message?: string } }
-
-// ---------- 归属 badge 色彩 ----------
-type OwnershipLevel = 'conversation-confirmed' | 'workspace-inferred' | 'other-local' | 'unknown' | 'protected'
-const OWNERSHIP_COLOR: Record<OwnershipLevel, string> = {
-  'conversation-confirmed': 'var(--dsw-alias-state-success-primary, #4ade80)',
-  'workspace-inferred': 'var(--dsw-alias-state-warn-primary, #fbbf24)',
-  'other-local': 'var(--dsw-alias-label-secondary, #94a3b8)',
-  unknown: 'var(--dsw-alias-state-error-primary, #f87171)',
-  protected: 'var(--dsw-alias-state-error-primary, #f87171)',
-}
-const OWNERSHIP_KEY: Record<OwnershipLevel, ConsoleKey> = {
-  'conversation-confirmed': 'own.conversation',
-  'workspace-inferred': 'own.workspace',
-  'other-local': 'own.other',
-  unknown: 'own.unknown',
-  protected: 'own.protected',
-}
-/** API 字符串 → 归属级别（未知值降级为 unknown，不炸 UI） */
-function ownershipLevel(v: string): OwnershipLevel {
-  return v === 'conversation-confirmed' || v === 'workspace-inferred' || v === 'other-local' || v === 'protected'
-    ? v
-    : 'unknown'
-}
-
+// Host API 与归属映射是面板/卡片共用的单一真相
 // ---------- 数据类型 ----------
 interface Listener { host: string; port: number; protocol: string; url?: string | null }
 interface Service {

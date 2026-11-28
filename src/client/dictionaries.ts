@@ -28,6 +28,8 @@ export const ZH_DICT = {
 
   // 服务列表
   'svc.noSvc': '未发现服务',
+  'card.summary': '{count}/{total} 项服务',
+  'card.more': '还有 {n} 项…',
   'svc.ports': '端口',
   'svc.pid': 'pid',
   'svc.command': '命令',
@@ -37,6 +39,7 @@ export const ZH_DICT = {
   'action.stop': '停止',
   'action.restart': '重启',
   'action.detail': '详情',
+  'action.open': '打开',
   'action.confirm': '确认',
   'action.cancel': '取消',
   'action.pending': '处理中…',
@@ -138,6 +141,8 @@ export const EN_DICT = {
 
   // 服务列表
   'svc.noSvc': 'no services found',
+  'card.summary': '{count}/{total} services',
+  'card.more': '{n} more…',
   'svc.ports': 'Ports',
   'svc.pid': 'pid',
   'svc.command': 'Command',
@@ -147,6 +152,7 @@ export const EN_DICT = {
   'action.stop': 'Stop',
   'action.restart': 'Restart',
   'action.detail': 'Detail',
+  'action.open': 'Open',
   'action.confirm': 'OK',
   'action.cancel': 'Cancel',
   'action.pending': 'Working…',

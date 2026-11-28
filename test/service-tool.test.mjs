@@ -143,6 +143,7 @@ test('presentationMeta：有界的结构化 meta（随会话日志持久化，�
       status: 'running',
       ownership: 'other-local',
       protected: false,
+      restartable: false,
       ports: String(3000 + i),
       cwd: '',
       evidence: [],
@@ -152,9 +153,24 @@ test('presentationMeta：有界的结构化 meta（随会话日志持久化，�
   assert.equal(meta.total, 40)
   assert.deepEqual(meta.services[0], {
     id: 'svc_0', name: 'service-0', ports: '3000', ownership: 'other-local', protected: false,
+    restartable: false, url: null,
   })
   // 必须可 lossless JSON 序列化（否则持久化会丢字段）
   assert.deepEqual(JSON.parse(JSON.stringify(meta)), meta)
+})
+
+test('presentationMeta：url 只在 loopback 监听时给出，否则 null', () => {
+  const tool = buildServiceTool({ snapshot: async () => makeSnapshot() })
+  const base = { scannedAt: 1, total: 2, count: 2 }
+  const meta = tool.output.presentationMeta({}, {
+    ...base,
+    services: [
+      { id: 'a', name: 'vite', pid: 1, status: 'running', ownership: 'other-local', protected: false, restartable: true, ports: '3000', url: 'http://localhost:3000', cwd: '', evidence: [] },
+      { id: 'b', name: 'pg', pid: 2, status: 'running', ownership: 'protected', protected: true, restartable: false, ports: '5432', url: '', cwd: '', evidence: [] },
+    ],
+  })
+  assert.equal(meta.services[0].url, 'http://localhost:3000')
+  assert.equal(meta.services[1].url, null, '非 loopback 监听 → 不可点')
 })
 
 test('presentCall / presentResult：卡片意图形状（card 判别 + 标题）', () => {

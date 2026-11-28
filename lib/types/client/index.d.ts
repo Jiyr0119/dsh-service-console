@@ -12,12 +12,6 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import { type ConsoleKey } from './dictionaries';
-/** 词典命名空间（与 LocaleNamespaceMap 合并、各注册项的 `locale:` 一致） */
-export declare const NS = "dsh-service-console";
-/** tab 类型的实现身份：全局唯一，同时是 stage-two 三个 seat 的 dispatch key（**不是** kind） */
-export declare const TAB_ID = "@jiyr0119/dsh-service-console";
-/** 页面类型判别值：`openTab` 用它，tab 记录里存的也是它 */
-export declare const TAB_KIND = "service-console";
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface LocaleNamespaceMap {
         'dsh-service-console': ConsoleKey;

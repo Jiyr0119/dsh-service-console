@@ -1,0 +1,81 @@
+// M2 纯投影单测：presentationMeta（持久化、不可信）→ 卡片视图模型
+// 运行：npm run build && node --test test/service-list-view.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const { projectServiceListMeta, serviceListPorts, canControlService, MAX_CARD_ROWS } =
+  await import('../lib/client/service-list-view.js')
+
+function meta(overrides = {}) {
+  return {
+    scannedAt: 1791776357975,
+    total: 2,
+    count: 2,
+    services: [
+      { id: 'svc_a', name: 'vite', ports: '3000', ownership: 'workspace-inferred', protected: false, restartable: true },
+      { id: 'svc_b', name: 'postgres', ports: '5432, 5433', ownership: 'protected', protected: true, restartable: false },
+    ],
+    ...overrides,
+  }
+}
+
+test('正常 meta → 行 + 摘要', () => {
+  const model = projectServiceListMeta(meta())
+  assert.equal(model.rows.length, 2)
+  assert.equal(model.rows[0].ownership, 'workspace-inferred')
+  assert.equal(model.rows[1].protected, true)
+  assert.equal(serviceListPorts(model), ':3000 :5432 :5433', '语言无关的端口片段')
+  assert.equal(model.rows[0].restartable, true)
+  assert.equal(model.rows[1].restartable, false)
+  assert.equal(canControlService(model.rows[0]), true)
+  assert.equal(canControlService(model.rows[1]), false, '受保护目标只读')
+})
+
+test('缺失/损坏 meta → null（调用方回退纯文本，绝不抛）', () => {
+  for (const bad of [null, undefined, 42, 'x', {}, { services: null }, { services: 'x' }]) {
+    assert.equal(projectServiceListMeta(bad), null, JSON.stringify(bad))
+  }
+})
+
+test('坏行被丢弃：缺 id / 非对象 / 空 id', () => {
+  const model = projectServiceListMeta(meta({
+    services: [null, 1, 'x', {}, { id: '' }, { id: 'ok', name: 'n' }],
+  }))
+  assert.equal(model.rows.length, 1)
+  assert.equal(model.rows[0].id, 'ok')
+  assert.equal(model.rows[0].ports, '')
+  assert.equal(model.rows[0].ownership, 'unknown', '未知归属降级 unknown')
+})
+
+test('有界：最多 MAX_CARD_ROWS 行，并报告截断', () => {
+  const services = Array.from({ length: 200 }, (_, i) => ({
+    id: 'svc_' + i, name: 's' + i, ports: String(3000 + i), ownership: 'other-local', protected: false,
+  }))
+  const model = projectServiceListMeta(meta({ services, total: 200, count: 200 }))
+  assert.equal(model.rows.length, MAX_CARD_ROWS)
+  assert.equal(model.truncated, 200 - MAX_CARD_ROWS)
+})
+
+test('数字字段非法时回退到行数（不出现 NaN/负数）', () => {
+  const model = projectServiceListMeta(meta({ total: 'x', count: Number.NaN, scannedAt: 'y' }))
+  assert.equal(model.total, 2)
+  assert.equal(model.count, 2)
+  assert.equal(model.scannedAt, null)
+  assert.equal(model.truncated, 0)
+})
+
+test('长名称/端口被截断，摘要端口去重', () => {
+  const longName = 'x'.repeat(500)
+  const model = projectServiceListMeta(meta({
+    total: 1, count: 1,
+    services: [{ id: 'a', name: longName, ports: '3000,3000,3000', ownership: 'other-local', protected: false, restartable: false }],
+  }))
+  assert.equal(model.rows[0].name.length, 200)
+  assert.equal(serviceListPorts(model), ':3000', '端口去重')
+})
+
+test('空列表（本机无监听）也可渲染', () => {
+  const model = projectServiceListMeta(meta({ total: 0, count: 0, services: [] }))
+  assert.deepEqual(model.rows, [])
+  assert.equal(serviceListPorts(model), '', '无端口时返回空串（组件自行本地化）')
+})

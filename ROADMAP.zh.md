@@ -44,7 +44,7 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 | ID | 项 | 内容 | 价值 | 成本 | 风险 |
 |---|---|---|---|---|---|
 | M1 | 右侧栏 tab 迁移 ✅ **已完成** | `ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`/`.title` + 引导页入口；抽屉/`measurePopup`/全局 store/重复设置 tab 全部删除；开合与持久化交还侧栏 | 可拖宽/停靠/按会话记忆/键盘可达；删掉插件指南禁止的「读其他插件 DOM 估位置」 | L | 中（结构性） |
-| M2 | `service_list` 聊天卡片（客户端半） | 注册 `tool.call.toolview` keyed `service_list`：一行一个服务（归属 Tag/端口/URL/受保护标记）+ 行内「打开 URL」「停止/重启」（复用同一守卫与二次确认）+「打开控制台」 | 模型的服务清单从文本墙变成可操作卡片，是零跳转的第二入口 | M | 中（meta 持久化需限长；组件抛错会空白，需纯文本兜底） |
+| M2 | `service_list` 聊天卡片 ✅ **已完成** | `tool.call.toolview` keyed `service_list`：服务行（归属徽标/端口/URL/受保护）+ 行内停止/重启（同一守卫与二次确认）+ 打开控制台；纯投影层防御坏 meta 与旧回放 | 模型的服务清单从文本墙变成可操作卡片，零跳转第二入口 | M | 中（已用纯函数 + 回退路径消化） |
 | M3 | composer 常驻 pill | `conversation.composer.dock`：仅当本会话有归属服务时出现「2 services · :3000, :5173」 | 起服务的那一刻就可见，无需开面板 | S–M | 低（无归属时隐藏） |
 | M4 | 采用 primitives | `Tag`/`StateDot`/`SegmentedControl`/`Input`/`DisclosureRow`/`RiskConfirmation`/`SettingsForm`/`useClipboardCopy` 替换手写徽标、分段控件、确认翻转、设置行 | 焦点环/键盘模式/主题 token 自动对齐，升级漂移面归零 | M | 中（先小步替换单个组件） |
 | M5 | 无障碍与主题收口 | 键盘可达、可见焦点、`prefers-reduced-motion`、深浅色 token、对比度 ≥ 4.5:1（WCAG 2.2 AA） | 与官方插件一致的可访问性 | S | 低 |

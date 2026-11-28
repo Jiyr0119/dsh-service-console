@@ -2,6 +2,16 @@
 
 ## Unreleased（0.9.0 开发中）
 
+### 功能（M2 · `service_list` 聊天卡片）
+
+- **工具调用变成可操作卡片**：注册 `tool.call.toolview`（key = wire 工具名 `service_list`），把模型的服务清单渲染成紧凑行：服务名、端口、归属徽标、受保护标记、可点 localhost URL、行内「停止 / 重启」（与面板同一语义：受保护只读、二次确认、在途去重、错误码本地化）、以及「打开控制台」（走 M1 的公开集成点）。
+- **纯投影层**（`src/client/service-list-view.ts`）：`presentationMeta` 随会话日志持久化，按**不可信输入**处理——缺失/损坏/旧会话/超长/NaN 一律降级，绝不抛错（toolview 抛错会让该 key 粘性空白）。7 条单测覆盖空列表、坏行、截断、非法数字、长文本、URL 白名单。
+- **回退路径**：`preparing`/`start` 阶段与无 meta 的旧回放渲染纯文本（模型面 `content`），错误调用显示错误行。
+- **宿主 meta 增补 `url`**：工具输出与其 `output.schema` 增加必填 `url`（仅 loopback 监听时给出可点地址，否则空串），`presentationMeta` 归一为 `null`，并保持「≤20 条 / 名称 ≤80 / URL ≤2048 / lossless JSON」的有界契约。
+- **共用层**：抽出 `src/client/api.ts`（`api()` + `Envelope`）与归属色/词典键映射，面板与卡片共用单一真相，删除重复实现。
+- **依赖**：新增 devDep `@deepseek-ai/dsh-client-ui-tool@0.2.2-rc.5`（toolview props 类型，纯类型导入，不改客户端模块表）。
+- **验证**：typecheck 0 错、build 0 错、单测 **58/58**、GUI 门禁 8/8；卡片的**运行时**渲染仍待真机（隔离 home 无模型凭据，无法触发真实工具调用），已在路线图标注。
+
 ### 架构（M1 · 迁移到右侧栏页面型 tab）
 
 - **控制台成为右侧栏的一个页面型 tab**：`ctx.sidebarRightTabs.register` 声明类型（id `@jiyr0119/dsh-service-console`、kind `service-console`、本地化 `title()`、引导页入口），再把 body / 标题芯片注册进 `sidebar.right.pane.tab` / `.title`（按 **definition id** 分派，不是 kind）。
