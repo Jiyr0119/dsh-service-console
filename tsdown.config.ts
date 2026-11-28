@@ -15,13 +15,18 @@ const ID = '@jiyr0119/dsh-service-console'
 
 /**
  * Loader module-table seed — mirror of apps/web `staticModules` as shipped in
- * DSH 0.2.0. These are the ONLY specifiers a client bundle may leave external;
- * any other `@deepseek-ai/*` import must be inlined (INLINE_SAFE) or declared
- * in package.json `dsh.client.external`, otherwise the module table throws at
+ * DSH 0.2.2-rc.5 (`dsh-web-frontend` bundle, `function qJ(){...}`). These are
+ * the ONLY specifiers a client bundle may leave external; any other
+ * `@deepseek-ai/*` import must be inlined (INLINE_SAFE) or declared in
+ * package.json `dsh.client.external`, otherwise the module table throws at
  * runtime (`cannot resolve "..." — not a seed word ...`).
+ *
+ * rc.5 added `zod` and `@tanstack/react-virtual` to the seed; a bundle that
+ * imports either without listing it here silently inlines a second copy.
  */
 const PLATFORM_MODULES = [
   'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@deepseek-ai/cordis',
+  'zod', '@tanstack/react-virtual',
   '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-ui-primitives',

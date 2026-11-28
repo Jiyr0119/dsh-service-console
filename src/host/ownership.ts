@@ -8,6 +8,15 @@ export interface OwnershipResult {
   ledgerEntry: LedgerEntry | null
 }
 
+/** 归属判定的会话上下文（缺省时保持 0.7.x 的启发式行为） */
+export interface OwnershipContext {
+  /**
+   * 当前会话 id。提供时，只有 `sessionKey` 相等的台账条目才能确认「本次对话」；
+   * 同一工作区里**另一个会话**起的服务最多降级为「工作区推断」。
+   */
+  sessionId?: string | null
+}
+
 const SYSTEM_CWD_RE = /^(\/usr\/|\/System\/|\/Library\/|\/bin\/|\/sbin\/|\/private\/)/
 const LEDGER_WINDOW_MS = 10 * 60 * 1000
 
@@ -15,6 +24,7 @@ export function classifyOwnership(
   proc: { cwd: string | null; command: string | null; startedAt: number | null },
   ledgers: LedgerEntry[],
   workspaces: WorkspaceLike[],
+  context: OwnershipContext = {},
 ): OwnershipResult {
   const cwd = proc.cwd
   const command = proc.command || ''
@@ -24,10 +34,19 @@ export function classifyOwnership(
   let ledgerEntry: LedgerEntry | null = null
 
   if (cwd && ledgers.length > 0) {
-    ledgerEntry =
+    const candidate =
       ledgers.find(
         (l) => l.cwd && cwd.indexOf(l.cwd) === 0 && proc.startedAt !== null && Math.abs(proc.startedAt - l.at) < LEDGER_WINDOW_MS,
       ) ?? null
+    const sessionId = context.sessionId ?? null
+    // 提供会话 id 时按台账的 sessionKey 收窄：另一会话的同工作区启动记录
+    // （10 分钟窗口内的巧合）不得算作「本次对话」。
+    const foreignSession = candidate !== null && sessionId !== null && candidate.sessionKey !== null && candidate.sessionKey !== sessionId
+    if (foreignSession) {
+      evidence.push('launch ledger entry belongs to another session: ' + String(candidate!.sessionKey).slice(0, 16))
+    } else {
+      ledgerEntry = candidate
+    }
   }
   if (ledgerEntry) {
     ownership = 'conversation-confirmed'

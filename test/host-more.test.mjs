@@ -35,6 +35,73 @@ test('SessionLedger 只记录本会话的常驻 dev 命令', () => {
   assert.ok(!DEV_COMMAND_RE.test('ls -la'))
 })
 
+// ---------- 回归：DSH 0.2.x 的真实 ToolExecution 形状 ----------
+// 事故：0.5–0.7.2 读 `exec.args`，而 0.2.0-rc.2 起字段名是 `arguments`
+// （dsh-tools ToolExecutionInput）。台账于是恒空 →「本次对话」归属永不成立 →
+// restartable 恒 false →「重启」按钮从未出现。旧用例用自造的 `{args:…}` 假对象，
+// 与实现自洽，所以没抓到；这里按 rc.5 的真实形状（arguments/callId/signal/agent）驱动。
+function rc5ToolExecution(command, workdir, sessionId = 'sess_1') {
+  return {
+    callId: 7,
+    name: 'bash',
+    arguments: { command, workdir, timeoutMs: 120000 },
+    agent: { id: sessionId },
+    signal: new AbortController().signal,
+  }
+}
+
+test('SessionLedger 读取 rc.5 的 exec.arguments（而非已改名的 exec.args）', () => {
+  const ledger = new SessionLedger()
+  ledger.observe(rc5ToolExecution('npm run dev', '/ws/app'))
+  assert.equal(ledger.list.length, 1, 'rc.5 形状的 tool execution 必须被记录')
+  assert.equal(ledger.list[0].command, 'npm run dev')
+  assert.equal(ledger.list[0].cwd, '/ws/app')
+  assert.equal(ledger.list[0].sessionKey, 'sess_1')
+})
+
+test('SessionLedger 兼容 0.1.x 旧字段名 args（跨版本不回归）', () => {
+  const ledger = new SessionLedger()
+  ledger.observe({ name: 'bash', args: { command: 'vite', workdir: '/ws/old' }, agent: { sessionId: 's0' } })
+  assert.equal(ledger.list.length, 1)
+  assert.equal(ledger.list[0].sessionKey, 's0')
+})
+
+// ---------- 回归：台账命中 → 归属 conversation-confirmed + restartable ----------
+// 用假 commandRunner 合成 lsof/ps 输出，端到端验证「台账 → 归属 → 可重启」链路，
+// 这正是 0.5 以来一直静默断掉的那条。
+function lstartOf(date) {
+  const w = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()]
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.getMonth()]
+  const p = (n) => String(n).padStart(2, '0')
+  return `${w} ${m} ${date.getDate()} ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())} ${date.getFullYear()}`
+}
+
+test('台账命中后归属为 conversation-confirmed 且 restartable=true', async () => {
+  const pid = 4321
+  const cwd = '/ws/app'
+  const started = lstartOf(new Date())
+  const runner = (command) => {
+    if (command.startsWith('lsof -nP')) {
+      return { stdout: `node ${pid} jonathan 21u IPv4 0x0 0t0 TCP 127.0.0.1:3000 (LISTEN)\n`, stderr: '', code: 0 }
+    }
+    if (command.startsWith('ps -o pid=,ppid=,lstart=')) {
+      return { stdout: `${pid} 1 ${started} node server.js\n`, stderr: '', code: 0 }
+    }
+    if (command.startsWith('ps -o pid=,pgid=')) return { stdout: `${pid} ${pid}\n`, stderr: '', code: 0 }
+    if (command.startsWith('lsof -a -p')) {
+      // 真实 lsof 列：COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
+      return { stdout: `node ${pid} jonathan cwd DIR 1,4 96 12345 ${cwd}\n`, stderr: '', code: 0 }
+    }
+    return { stdout: '', stderr: '', code: 0 }
+  }
+  const ledger = new SessionLedger()
+  ledger.observe(rc5ToolExecution('npm run dev', cwd))
+  const snap = await buildSnapshot(ledger.list, [], runner)
+  assert.equal(snap.services.length, 1)
+  assert.equal(snap.services[0].ownership, 'conversation-confirmed')
+  assert.equal(snap.services[0].restartable, true)
+})
+
 // ---------- lifecycle（fake deps） ----------
 function makeDeps(overrides = {}) {
   const calls = { killed: [], restarted: [], logged: [] }
@@ -145,4 +212,33 @@ test('buildSnapshot 多端口聚合 + fingerprint 稳定', async () => {
   assert.equal(s1.services[0].fingerprint, s2.services[0].fingerprint)
   assert.equal(s1.services[0].id, s2.services[0].id)
   assert.ok(s1.services[0].fingerprint.startsWith('sha256:'))
+})
+
+// ---------- A3：会话准确归属（sessionKey 收窄） ----------
+const { classifyOwnership } = await import('../lib/host/ownership.js')
+
+function ledgerEntryFor(cwd, sessionKey, at = Date.now()) {
+  return { at, command: 'npm run dev', cwd, sessionKey, redacted: 'npm run dev' }
+}
+
+test('classifyOwnership：sessionId 与台账 sessionKey 一致 → conversation-confirmed', () => {
+  const proc = { cwd: '/ws/app', command: 'node server.js', startedAt: Date.now() }
+  const r = classifyOwnership(proc, [ledgerEntryFor('/ws/app', 'sess_1')], [], { sessionId: 'sess_1' })
+  assert.equal(r.ownership, 'conversation-confirmed')
+  assert.ok(r.ledgerEntry)
+})
+
+test('classifyOwnership：另一会话的同工作区台账不得确认「本次对话」', () => {
+  const proc = { cwd: '/ws/app', command: 'node server.js', startedAt: Date.now() }
+  const r = classifyOwnership(proc, [ledgerEntryFor('/ws/app', 'sess_other')], [{ path: '/ws/app' }], { sessionId: 'sess_1' })
+  assert.notEqual(r.ownership, 'conversation-confirmed', '另一会话起的服务不能被标成本次对话')
+  assert.equal(r.occupancy, undefined)
+  assert.equal(r.ownership, 'workspace-inferred', '降级为工作区推断')
+  assert.ok(r.evidence.some((e) => e.includes('another session')), '证据链说明是另一会话: ' + r.evidence.join(' | '))
+})
+
+test('classifyOwnership：未提供 sessionId 时保持既有启发式（向后兼容）', () => {
+  const proc = { cwd: '/ws/app', command: 'node server.js', startedAt: Date.now() }
+  const r = classifyOwnership(proc, [ledgerEntryFor('/ws/app', 'sess_other')], [])
+  assert.equal(r.ownership, 'conversation-confirmed', '旧调用方（无会话身份）行为不变')
 })

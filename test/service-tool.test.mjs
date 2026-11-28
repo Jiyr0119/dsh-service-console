@@ -128,3 +128,43 @@ test('render：文本行含受保护标记 / 端口 / pid / 证据', async () =>
   assert.match(blocks[0].text, /:3000 · pid 4242/)
   assert.match(blocks[0].text, /^services 3\/3 \(scanned /)
 })
+
+// ---------- rc.5 呈现层：presentCall / presentResult / presentationMeta ----------
+test('presentationMeta：有界的结构化 meta（随会话日志持久化，最多 20 条）', () => {
+  const tool = buildServiceTool({ snapshot: async () => makeSnapshot() })
+  const meta = tool.output.presentationMeta({}, {
+    scannedAt: 1791776357975,
+    total: 40,
+    count: 40,
+    services: Array.from({ length: 40 }, (_, i) => ({
+      id: 'svc_' + i,
+      name: 'service-' + i,
+      pid: 1000 + i,
+      status: 'running',
+      ownership: 'other-local',
+      protected: false,
+      ports: String(3000 + i),
+      cwd: '',
+      evidence: [],
+    })),
+  })
+  assert.equal(meta.services.length, 20, 'meta 必须限长，避免撑大会话日志')
+  assert.equal(meta.total, 40)
+  assert.deepEqual(meta.services[0], {
+    id: 'svc_0', name: 'service-0', ports: '3000', ownership: 'other-local', protected: false,
+  })
+  // 必须可 lossless JSON 序列化（否则持久化会丢字段）
+  assert.deepEqual(JSON.parse(JSON.stringify(meta)), meta)
+})
+
+test('presentCall / presentResult：卡片意图形状（card 判别 + 标题）', () => {
+  const tool = buildServiceTool({ snapshot: async () => makeSnapshot() })
+  const call = tool.presentCall({})
+  assert.equal(call.card, 'generic')
+  assert.equal(call.kind, 'execute')
+  assert.ok(call.title.length > 0)
+
+  const result = tool.presentResult({}, { content: [{ type: 'text', text: 'services 3/3 (scanned …)' }], isError: false })
+  assert.equal(result.card, 'generic')
+  assert.match(result.title, /services 3\/3/)
+})

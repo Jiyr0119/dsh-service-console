@@ -1,6 +1,6 @@
 {
   "name": "@jiyr0119/dsh-service-console",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "DeepSeek Harness 本地开发服务控制台（原生插件）：发现监听端口，识别服务归属，安全查看/停止/重启。Local development service console for DSH.",
   "license": "MIT",
   "type": "module",
@@ -32,18 +32,21 @@
     "local-dev-server",
     "port-manager"
   ],
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
   "files": [
     "lib",
-    "dsh.plugin.json",
     "cordis.patch.yml",
-    "dynamic",
+    "locale",
+    "icon.svg",
     "docs",
     "assets",
     "demo",
     "README.md",
     "README.zh.md",
-    "LICENSE",
-    "manifest.json"
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {
@@ -53,21 +56,12 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-conversation"
       ],
       "platform": "web"
-    },
-    "plugin": {
-      "id": "dsh-service-console",
-      "kind": "dynamic-cordis-plugin",
-      "host": "dynamic/host.js",
-      "client": "dynamic/client.js",
-      "hostHandler": "scan",
-      "clientSlots": [
-        "conversation.session.header.utilities",
-        "shell.overlay",
-        "settings.section"
-      ]
     }
   },
   "scripts": {
@@ -77,19 +71,18 @@
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.0.4",
-    "@deepseek-ai/dsh-client-locale": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-layout": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-host-webserver": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-tools": "^0.2.0-rc.2",
-    "@types/node": "^22.0.0",
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-client-locale": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-conversation": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-layout": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5",
+    "@types/node": "^24.9.0",
     "@types/react": "^18.3.1",
-    "cordis": "^4.0.0-rc.7",
     "lightningcss": "^1.33.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
@@ -97,7 +90,8 @@
     "typescript": "^5.6.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.4",
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5",
     "react": "^18.2.0"
   }
 }

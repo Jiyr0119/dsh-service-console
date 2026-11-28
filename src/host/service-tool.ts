@@ -6,8 +6,13 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { Ownership, Snapshot } from './types'
 
 export interface ServiceToolDeps {
-  /** 与 API scan 路由同源的快照函数（含受保护判定 guard） */
-  snapshot(): Promise<Snapshot>
+  /**
+   * 与 API scan 路由同源的快照函数（含受保护判定 guard）。
+   * @param sessionId 调用方会话 id（`exec.agent.id`，rc.5 起就是 `SessionId`）；
+   *   提供时「本次对话」归属按台账 sessionKey 收窄，避免同工作区另一会话的
+   *   启动记录被误判成本次对话。
+   */
+  snapshot(sessionId?: string | null): Promise<Snapshot>
 }
 
 /** 与 host/types.ts 的 Ownership 联合一致（运行时无从推导，双写靠测试对齐） */
@@ -96,6 +101,19 @@ export function buildServiceTool(deps: ServiceToolDeps) {
           },
         },
       },
+      // 有界结构化 meta：随会话日志持久化，供客户端 toolview 卡片消费
+      presentationMeta: (_args, value) => ({
+        scannedAt: value.scannedAt,
+        total: value.total,
+        count: value.count,
+        services: value.services.slice(0, 20).map((s) => ({
+          id: s.id,
+          name: s.name.slice(0, 80),
+          ports: s.ports,
+          ownership: s.ownership,
+          protected: s.protected,
+        })),
+      }),
       render: (_args, value) => {
         const lines = value.services.map((s) => {
           const tag = s.protected ? '[protected] ' : ''
@@ -107,8 +125,26 @@ export function buildServiceTool(deps: ServiceToolDeps) {
       },
     },
     isConcurrencySafe: () => true,
-    async execute(args) {
-      const snap = await deps.snapshot()
+    // rc.5 呈现层：pending 卡片标题 + 有界的结构化 meta（随会话日志持久化，
+    // 必须限长——最多 20 条、名称截断），供 tool.call.toolview 卡片复用；
+    // 不提供也不影响通用行渲染。
+    presentCall: () => ({
+      card: 'generic',
+      title: 'List local services',
+      kind: 'execute',
+    }),
+    presentResult: (_args, result) => {
+      // 结果态只有模型面 content（结构化 value 仅在 output.render / presentationMeta 可见）
+      const first = result.content
+        .flatMap((item) => (item.type === 'text' ? [item.text] : []))
+        .join('\n')
+        .split('\n')[0] ?? ''
+      return { card: 'generic', ...(first === '' ? {} : { title: first.slice(0, 120) }) }
+    },
+    async execute(args, exec) {
+      // rc.5：ToolRunContext.agent 是调用方 Agent，其 id 即 SessionId。
+      const sessionId = exec?.agent?.id ?? null
+      const snap = await deps.snapshot(sessionId)
       let rows = snap.services
       if (args.ownership !== undefined) rows = rows.filter((s) => s.ownership === args.ownership)
       if (args.query) {

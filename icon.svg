@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <!-- Local service console: a monitor with a terminal prompt row and a live status dot. -->
+  <rect x="4.25" y="8.25" width="27.5" height="18.5" rx="3.25" stroke="#C6CBD4" stroke-width="1.9" />
+  <path d="M10.5 15.25 L14 18 L10.5 20.75" stroke="#C6CBD4" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M17.5 20.75 H24" stroke="#C6CBD4" stroke-width="1.9" stroke-linecap="round" />
+  <path d="M13.5 30.25 H22.5" stroke="#C6CBD4" stroke-width="1.9" stroke-linecap="round" />
+  <circle cx="29.25" cy="9.25" r="3.5" fill="#3FBF7F" stroke="#1B1D21" stroke-width="1.5" />
+</svg>

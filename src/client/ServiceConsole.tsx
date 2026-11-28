@@ -1,8 +1,10 @@
 /**
  * dsh-service-console — 面板组件（原生包 v2）
  *
- * 架构对齐 dsh-workspace-explorer:
- * - i18n: 通过 locale.bind(NS) 获取翻译函数（而非硬编码 TEXTS）
+ * 架构对齐 dsh-service-console 的 rc.5 契约:
+ * - i18n: 组件通过 slot 注册项的 `locale:` 选项拿到框架合成的 `t` seat
+ *   （`PropsLocale`，按 namespace 联合类型化；语言切换由渲染器按 locale revision
+ *   重渲染 outlet，不再需要模块级 bind + 手动订阅）
  * - API: 通过 fetch 直连 webServer JSON 路由（不走 host.call / LLM）
  * - UI: 抽屉式面板 + Tab 栏（服务 / 设置），对标 workspace-explorer 视觉风格
  */
@@ -10,6 +12,10 @@ import * as React from 'react'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import styles from './service-console.module.css'
 import type { ConsoleKey } from './dictionaries'
+import type { Translate } from './i18n'
+
+/** rc.5 框架注入的 namespace 翻译函数（slot 注册项声明 `locale:` 后出现在 props 上） */
+export type ConsoleT = Translate
 
 // ---------- DSH 服务注入 ----------
 interface TimerLike {
@@ -17,23 +23,14 @@ interface TimerLike {
 }
 
 let timerCtx: TimerLike | null = null
-let localeSubscribe: ((fn: () => void) => () => void) | null = null
-
-/** 类型化翻译函数：key 为词典键（拼写错误=编译错误），params 替换 {vars}（locale 运行时完成） */
-type Translate = (key: ConsoleKey, params?: Record<string, unknown>) => string
-let tr: Translate = (k) => k
 
 export function bindTimer(t: TimerLike): void { timerCtx = t }
-export function bindLocale(locale: { t: Translate; subscribe(fn: () => void): () => void }): void {
-  tr = locale.t
-  localeSubscribe = locale.subscribe
-}
 
 /** 动态错误码 → 词典键（err.<CODE>）；未收录的码回退 fallback */
-function trError(code: string, fallback: string): string {
+function trError(t: ConsoleT, code: string, fallback: string): string {
   if (!code) return fallback
   const key = ('err.' + code) as ConsoleKey
-  const s = tr(key)
+  const s = t(key)
   return s === key ? fallback : s
 }
 
@@ -49,8 +46,15 @@ async function api<T>(path: string, payload: Record<string, unknown>): Promise<T
 }
 interface Envelope<T> { ok: boolean; data?: T; error?: { code?: string; message?: string } }
 
-// ---------- 共享状态（面板开关） ----------
-const store = { open: false, listeners: new Set<(v: boolean) => void>() }
+// ---------- 共享状态（面板开关 + 当前会话 id） ----------
+// sessionId：header 入口是 session 作用域 slot，天然带标准 props `sessionId`；
+// 面板（root 作用域 shell.overlay）没有会话身份，因此由入口写入、面板读取，
+// 让 Host 的「本次对话」归属按台账 sessionKey 收窄（A3）。
+const store: { open: boolean; sessionId: string | null; listeners: Set<(v: boolean) => void> } = {
+  open: false,
+  sessionId: null,
+  listeners: new Set(),
+}
 function subscribeOpen(fn: (v: boolean) => void): () => void { store.listeners.add(fn); return () => { store.listeners.delete(fn) } }
 function setOpen(v: boolean): void { store.open = v; store.listeners.forEach((l) => l(v)) }
 function toggleOpen(): void { setOpen(!store.open) }
@@ -104,25 +108,52 @@ const SCOPE_KEY: Record<ServiceScope, ConsoleKey> = {
 const DEFAULT_CONFIG_UI: ConfigData = { refreshInterval: 5000, defaultScope: 'workspace', gracefulTimeout: 3000, showUnknown: true, forceKill: false }
 
 // ---------- 测量弹窗位置（header 底部 → composer 顶部） ----------
+/**
+ * rc.5 起每个 slot 渲染点都是 `[data-slot]` 的 `display: contents` 锚点
+ * （`dsh-client-ui-renderer` 的 ANCHOR_STYLE）——它没有布局盒，
+ * `getBoundingClientRect()` 全 0。必须量锚点里真正的元素子节点，
+ * 否则面板恒落在 `top: 8px` 并压住会话 header。
+ */
+function realBox(anchor: Element | null): HTMLElement | null {
+  if (anchor === null) return null
+  const candidate = (anchor.firstElementChild ?? anchor) as HTMLElement
+  const rect = candidate.getBoundingClientRect()
+  return rect.height > 0 || rect.width > 0 ? candidate : null
+}
+
+interface PopupAnchors {
+  header: HTMLElement | null
+  composer: HTMLElement | null
+}
+
+function popupAnchors(): PopupAnchors {
+  return {
+    header: realBox(document.querySelector('[data-slot="conversation.session.header"]')),
+    composer: realBox(document.querySelector('[data-composer-card]')),
+  }
+}
+
 function measurePopup(): { top: number; height: number } {
   const vh = window.innerHeight
-  const header = document.querySelector('[data-slot="conversation.session.header"]')
-  const composer = document.querySelector('[data-composer-card]')
+  const { header, composer } = popupAnchors()
   const top = header ? Math.round(header.getBoundingClientRect().bottom) + 8 : 48
-  const bottomLimit = composer ? Math.round(composer.getBoundingClientRect().top) - 8 : vh - 48
+  const composerTop = composer ? Math.round(composer.getBoundingClientRect().top) - 8 : vh - 48
+  const bottomLimit = composerTop > top ? composerTop : vh - 48
   return { top, height: Math.max(280, bottomLimit - top) }
 }
 
 // =====================================================================
 //  Header 入口按钮
 // =====================================================================
-export function ServiceConsoleEntry(): React.ReactElement {
+export function ServiceConsoleEntry({ t, sessionId }: { t: ConsoleT; sessionId?: string | null }): React.ReactElement {
   const [on, setOn] = React.useState(store.open)
   React.useEffect(() => subscribeOpen(setOn), [])
+  // 会话切换时更新共享 store（面板据此把 sessionId 发给 Host）
+  React.useEffect(() => { store.sessionId = sessionId ?? null }, [sessionId])
   return (
     <button type="button" className={styles.headerBtn + (on ? ' ' + styles.headerBtnOn : '')}
-      onClick={toggleOpen} title={tr('entry.tip')} aria-label={tr('entry.tip')}>
-      <span>{tr('entry.label')}</span>
+      onClick={toggleOpen} title={t('entry.tip')} aria-label={t('entry.tip')}>
+      <span>{t('entry.label')}</span>
       <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">
         <rect x={2} y={3} width={12} height={10} rx={1.5} fill="none" stroke="currentColor" strokeWidth={1.3} />
         <path d="M5 7h6M5 10h4" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" />
@@ -132,10 +163,34 @@ export function ServiceConsoleEntry(): React.ReactElement {
 }
 
 // =====================================================================
+//  设置页导航图标（settings.section.icon，rc.5）
+//  shell 按 section id 对齐、保留自己的按钮与无障碍语义，只取图形；
+//  props 由 shell 提供 { size, active }，未被注册的 id 永不渲染。
+// =====================================================================
+export interface SettingsSectionIconProps {
+  /** 请求的正方形边长（px）。 */
+  size: number
+  /** 该 section 当前是否被选中。 */
+  active: boolean
+}
+
+export function ServiceConsoleIcon({ size }: SettingsSectionIconProps): React.ReactElement {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" fill="none">
+      <rect x={2.25} y={3.25} width={11.5} height={8.5} rx={2} stroke="currentColor" strokeWidth={1.3} />
+      <path d="M5 6.25 6.9 7.75 5 9.25" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.4 9.25H11" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+      <path d="M6 13.4H10" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+// =====================================================================
 //  设置页（注册到 DSH settings.section；面板设置 tab 复用，onSaved 回传给面板）
 // =====================================================================
 export interface SettingsProps { onSaved?: (config: ConfigData) => void }
-export function ServiceConsoleSettings({ onSaved }: SettingsProps): React.ReactElement {
+export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: ConsoleT }): React.ReactElement {
+  const tr = t
   const [config, setConfig] = React.useState<ConfigData | null>(null)
   React.useEffect(() => {
     api<Envelope<{ config: ConfigData }>>('config', {})
@@ -231,7 +286,8 @@ export function ServiceConsoleSettings({ onSaved }: SettingsProps): React.ReactE
 // =====================================================================
 //  主面板（抽屉式，对标 workspace-explorer）
 // =====================================================================
-export function ServiceConsolePanel(): React.ReactElement | null {
+export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement | null {
+  const tr = t
   const [on, setOn] = React.useState(store.open)
   const [shown, setShown] = React.useState(false)
   const [closing, setClosing] = React.useState(false)
@@ -255,12 +311,11 @@ export function ServiceConsolePanel(): React.ReactElement | null {
   const scopeTouched = React.useRef(false)
   // 并发 action 去重（T1-10）：操作在途时忽略新的确认/触发
   const [pending, setPending] = React.useState(false)
-  const [, setLangTick] = React.useState(0) // 语言切换触发重渲染
   const timeoutRef = React.useRef<(() => void) | null>(null)
 
+  // 语言切换无需手动订阅：rc.5 渲染器按 locale revision 重渲染每个 outlet，
+  // 条目体在新区 revision 上重新派生 `t` seat（旧实现的 setLangTick 已删除）。
   React.useEffect(() => subscribeOpen(setOn), [])
-  // 订阅语言变化，触发重渲染
-  React.useEffect(() => localeSubscribe?.(() => setLangTick((n) => n + 1)), [])
 
   // 打开/收起动画
   React.useEffect(() => {
@@ -288,8 +343,7 @@ export function ServiceConsolePanel(): React.ReactElement | null {
     const update = (): void => setRect(measurePopup())
     update()
     const ro = new ResizeObserver(update)
-    const header = document.querySelector('[data-slot="conversation.session.header"]')
-    const composer = document.querySelector('[data-composer-card]')
+    const { header, composer } = popupAnchors()
     if (header) ro.observe(header)
     if (composer) ro.observe(composer)
     window.addEventListener('resize', update)
@@ -320,7 +374,7 @@ export function ServiceConsolePanel(): React.ReactElement | null {
     timeoutRef.current = timerCtx?.timeout(() => {
       setView((v) => (v.phase === 'scanning' ? { phase: 'timeout', at, data: v.data, err: 'timeout' } : v))
     }, 8000) ?? null
-    api<Envelope<ScanData>>('services/scan', {})
+    api<Envelope<ScanData>>('services/scan', { sessionId: store.sessionId ?? undefined })
       .then((res) => { timeoutRef.current?.(); timeoutRef.current = null; setView({ phase: 'done', at, data: res?.data ?? null, err: null }) })
       .catch((e: Error) => { timeoutRef.current?.(); timeoutRef.current = null; setView({ phase: 'error', at, data: null, err: String(e?.message || e) }) })
   }, [])
@@ -357,7 +411,7 @@ export function ServiceConsolePanel(): React.ReactElement | null {
         } else {
           ok = false
           const code = res?.error?.code ?? ''
-          text = trError(code, res?.error?.message || tr('result.error'))
+          text = trError(tr, code, res?.error?.message || tr('result.error'))
         }
         setOpResult({ id: svc.id, ok, text })
         showToast(text, ok ? 'success' : undefined)
@@ -522,14 +576,18 @@ export function ServiceConsolePanel(): React.ReactElement | null {
   )
 
   // ---------- 设置 body ----------
-  const settingsBody = <ServiceConsoleSettings onSaved={setConfig} />
+  const settingsBody = <ServiceConsoleSettings t={tr} onSaved={setConfig} />
 
   return (
     <div className={styles.layer}>
       {toast ? (
         <Toast key={toast.seq} text={toast.text} tone={toast.tone} onDone={() => setToast(null)} />
       ) : null}
+      {/* data-window-drag-exclude：rc.5 起 macOS Desktop 只对 data-window-drag 行内
+          的控件自动 no-drag；浮层覆盖拖拽行（会话 header）时必须自己声明排除区，
+          否则在面板上按下会拖动窗口。放在可见交互盒（.popup）上，不是 click-through 的 .layer。 */}
       <div className={styles.popup + (shown ? ' ' + styles.popupOn : '')}
+        data-window-drag-exclude
         style={{ top: rect.top, height: rect.height }}>
         {/* Head */}
         <div className={styles.head}>

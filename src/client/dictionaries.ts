@@ -83,6 +83,7 @@ export const ZH_DICT = {
   'err.RESTART_UNSAFE': '缺少安全启动信息，不能重启',
   'err.PORT_CONFLICT': '端口仍被占用',
   'err.START_TIMEOUT': '未在预期时间开始监听',
+  'err.FORBIDDEN_REMOTE': '非本机来源：只读（防止远程停本机进程）',
 
   // 标签栏
   'tab.services': '服务',
@@ -192,6 +193,7 @@ export const EN_DICT = {
   'err.RESTART_UNSAFE': 'Cannot restart safely',
   'err.PORT_CONFLICT': 'Port conflict',
   'err.START_TIMEOUT': 'Start timeout',
+  'err.FORBIDDEN_REMOTE': 'Not a local caller — read-only',
 
   // 标签栏
   'tab.services': 'Services',

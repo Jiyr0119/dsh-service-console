@@ -8,79 +8,56 @@ import assert from 'node:assert/strict'
 const { registerDictionaries, bindTranslator } = await import('../lib/client/i18n.js')
 const host = await import('../lib/index.js')
 
-// ---------- client i18n ----------
-test('registerDictionaries 正常路径：逐语种注册，disposer 可清理', () => {
+// ---------- client i18n（0.8.0：rc.5 类型化对象式注册） ----------
+test('registerDictionaries：一次对象式注册全部语种（rc.5 契约）', () => {
   const calls = []
-  const offs = []
   const locale = {
-    register(ns, code, dict) {
-      calls.push({ ns, code, keys: Object.keys(dict).length })
-      const off = () => offs.push(code)
-      return off
-    },
-    bind: () => (key) => key,
-    subscribe: () => () => {},
-  }
-  const dispose = registerDictionaries(locale, 'dsh-service-console', [['zh', { a: '甲' }], ['en', { a: 'A' }]])
-  assert.deepEqual(calls.map((c) => c.code), ['zh', 'en'])
-  dispose()
-  assert.deepEqual(offs, ['zh', 'en'])
-})
-
-test('registerDictionaries 幂等：already has locale 被跳过，其余语种仍注册', () => {
-  const codes = []
-  const locale = {
-    register(ns, code, dict) {
-      if (code === 'zh') throw new Error('locale namespace "ns" already has locale "zh"')
-      codes.push(code)
+    register(ns, dicts) {
+      calls.push({ ns, langs: Object.keys(dicts) })
       return () => {}
     },
     bind: () => (key) => key,
-    subscribe: () => () => {},
   }
-  const dispose = registerDictionaries(locale, 'ns', [['zh', {}], ['en', {}]])
-  assert.deepEqual(codes, ['en'], 'zh 抛错不影响 en')
-  assert.equal(typeof dispose, 'function', 'disposer 仍可安全调用')
-  dispose()
+  registerDictionaries(locale, 'dsh-service-console', { zh: { a: '甲' }, en: { a: 'A' } })
+  assert.deepEqual(calls, [{ ns: 'dsh-service-console', langs: ['zh', 'en'] }])
+})
+
+test('registerDictionaries 幂等：already has locale 静默跳过，其他错误留告警', () => {
+  const warnings = []
+  const original = console.warn
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    // 第二次热挂载：词典已由第一次装载注册，register 抛 already has locale
+    registerDictionaries({ register() { throw new Error('locale namespace "ns" already has locale "zh"') }, bind: () => (k) => k }, 'ns', { zh: {} })
+    assert.deepEqual(warnings, [], 'already has locale 是可预期的幂等路径，不应告警')
+    // 真实注册失败必须留痕，而不是被静默吞成「UI 回显原始键」
+    registerDictionaries({ register() { throw new Error('boom') }, bind: () => (k) => k }, 'ns', { zh: {} })
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], /locale\.register\(ns\) failed: boom/)
+  } finally {
+    console.warn = original
+  }
 })
 
 test('bindTranslator：注册抛错后仍绑定出可用翻译（事故根因回归）', () => {
-  // 模拟第二次热挂载：register 全部抛 already has locale，但词典已由第一次装载在库
   const dict = { 'entry.label': '服务', 'settings.refreshN': '{n} 秒' }
   const locale = {
     register() {
       throw new Error('already has locale')
     },
+    // rc.5 的 bound 原生支持 params；这里故意忽略，以验证兜底插值
     bind: () => (key) => dict[key] ?? key,
-    subscribe: () => () => {},
   }
-  registerDictionaries(locale, 'ns', [['zh', dict], ['en', dict]]) // 不应抛
-  const { t } = bindTranslator(locale, 'ns')
+  registerDictionaries(locale, 'ns', { zh: dict, en: dict }) // 不应抛
+  const t = bindTranslator(locale, 'ns')
   assert.equal(t('entry.label'), '服务', '不能退回原始键')
   assert.equal(t('settings.refreshN', { n: 5 }), '5 秒', '变量插值兜底')
   assert.equal(t('missing.key'), 'missing.key', '缺键回退')
 })
 
-test('bindTranslator：语言切换后 subscribe 重绑取新词典', () => {
-  let lang = 'zh'
-  const dicts = { zh: { k: '甲' }, en: { k: 'A' } }
-  let notify = null
-  const locale = {
-    register: () => () => {},
-    bind: () => (key) => dicts[lang][key] ?? key,
-    subscribe: (fn) => {
-      notify = fn
-      return () => {}
-    },
-  }
-  const { t, subscribe } = bindTranslator(locale, 'ns')
-  let ticks = 0
-  subscribe(() => { ticks += 1 })
-  assert.equal(t('k'), '甲')
-  lang = 'en'
-  notify()
-  assert.equal(ticks, 1)
-  assert.equal(t('k'), 'A', '切换后取新语种')
+test('bindTranslator：bind 失败时降级为原样键（不炸 UI）', () => {
+  const t = bindTranslator({ register() {}, bind() { throw new Error('no locale') } }, 'ns')
+  assert.equal(t('entry.label'), 'entry.label')
 })
 
 // ---------- host 双装载 ----------
@@ -143,3 +120,73 @@ test('host 双装载 + tools：service_list 重复注册被跳过', () => {
   apply(makeCtx(state))
   assert.deepEqual(registered, ['service_list'], '工具只注册一次')
 })
+
+// ---------- P0-5 loopback 守卫（变更类路由拒绝非本机来源） ----------
+const { isLoopbackCaller } = await import('../lib/index.js')
+
+test('isLoopbackCaller：回环地址（含 IPv4-mapped）放行，其余拒绝', () => {
+  for (const addr of [undefined, null, '', '127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.0.53', 'localhost']) {
+    assert.equal(isLoopbackCaller(addr), true, String(addr))
+  }
+  for (const addr of ['192.168.1.9', '10.0.0.2', '::ffff:192.168.1.9', '203.0.113.7', 'fe80::1']) {
+    assert.equal(isLoopbackCaller(addr), false, String(addr))
+  }
+})
+
+function fakeReq(remoteAddress) {
+  return { socket: { remoteAddress } }
+}
+function fakeRes() {
+  return {
+    statusCode: 0,
+    body: '',
+    writeHead(status) { this.statusCode = status },
+    end(body) { this.body = body },
+  }
+}
+
+test('变更类路由：非回环来源返回 403 FORBIDDEN_REMOTE，本机来源放行', async () => {
+  const state = { routes: new Map(), effects: [], tools: undefined }
+  host.default.apply(makeCtx(state))
+
+  for (const path of ['/dsh-sc/api/services/stop', '/dsh-sc/api/services/restart']) {
+    const route = state.routes.get(path)
+    assert.ok(route, path + ' 应已注册')
+    const denied = fakeRes()
+    await route.handler(fakeReq('192.168.1.9'), denied)
+    assert.equal(denied.statusCode, 403, path + ' 必须拒绝远程来源')
+    assert.match(denied.body, /FORBIDDEN_REMOTE/)
+  }
+
+  // 读接口对远程保持可用
+  const scan = state.routes.get('/dsh-sc/api/services/scan')
+  const read = fakeRes()
+  await scan.handler(fakeReq('192.168.1.9'), read)
+  assert.notEqual(read.statusCode, 403, '只读 scan 不应被 loopback 守卫拦截')
+})
+
+test('config：远程只读放行、远程写的请求被拒绝', async () => {
+  const state = { routes: new Map(), effects: [], tools: undefined }
+  host.default.apply(makeCtx(state))
+  const route = state.routes.get('/dsh-sc/api/config')
+
+  const remoteRead = fakeRes()
+  await route.handler(fakeReq('192.168.1.9'), remoteRead)
+  assert.equal(remoteRead.statusCode, 200, '远程读配置放行')
+
+  const writeRes = fakeRes()
+  const args = { action: 'update', patch: { showUnknown: false } }
+  await route.handler({ ...fakeReq('192.168.1.9'), ...objectWithBody(args) }, writeRes)
+  assert.equal(writeRes.statusCode, 400, '写配置在 handler 内被拒绝（信封 ok:false）')
+  assert.match(writeRes.body, /FORBIDDEN_REMOTE/)
+})
+
+/** readJsonBody 通过 Symbol.asyncIterator 读 body；把 args 作为 JSON 流提供 */
+function objectWithBody(args) {
+  const text = JSON.stringify(args)
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield text
+    },
+  }
+}

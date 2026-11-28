@@ -58,6 +58,7 @@ export declare const ZH_DICT: {
     'err.RESTART_UNSAFE': string;
     'err.PORT_CONFLICT': string;
     'err.START_TIMEOUT': string;
+    'err.FORBIDDEN_REMOTE': string;
     'tab.services': string;
     'tab.settings': string;
     'settings.title': string;
@@ -134,6 +135,7 @@ export declare const EN_DICT: {
     'err.RESTART_UNSAFE': string;
     'err.PORT_CONFLICT': string;
     'err.START_TIMEOUT': string;
+    'err.FORBIDDEN_REMOTE': string;
     'tab.services': string;
     'tab.settings': string;
     'settings.title': string;

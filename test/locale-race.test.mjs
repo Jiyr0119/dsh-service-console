@@ -15,7 +15,8 @@ const { ZH_DICT, EN_DICT } = await import('../lib/client/dictionaries.js')
 const { Context } = await import('@deepseek-ai/cordis')
 
 const NS = 'dsh-service-console'
-const DICTS = [['zh', ZH_DICT], ['en', EN_DICT]]
+// rc.5 的类型化对象式注册：一次传全部语种
+const DICTS = { zh: ZH_DICT, en: EN_DICT }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -70,9 +71,9 @@ class LocaleStub {
 /** 消费者：等价于 src/client/index.tsx 的 i18n 挂载路径（attachLocale） */
 function makeConsumer(ref) {
   const apply = (ctx) => {
-    attachLocale(ctx, NS, DICTS, (bound) => {
+    attachLocale(ctx, NS, DICTS, (t) => {
       ref.count = (ref.count ?? 0) + 1
-      ref.t = bound.t
+      ref.t = t
     })
   }
   apply.inject = []

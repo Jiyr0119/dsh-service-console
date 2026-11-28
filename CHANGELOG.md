@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.8.0 (2026-11-28)
+
+**DSH 0.2.2-rc.5 适配**——按 `docs/rc5-upgrade-review.zh.md` 的审计结论实施：把类型/打包基线提到 rc.5，修掉两个从 0.2.0-rc.2 起就静默存在的真 bug，并跟进 rc.5 新提供的平台能力。
+
+### 修复（两个既有真 bug）
+
+- **会话启动台账读错字段（严重）**：`src/host/ledger.ts` 读 `exec.args`，而 `ToolExecution` 从 0.2.0-rc.2 起字段名就是 `arguments`。后果是台账恒空 → 「本次对话」归属永不成立 → `restartable` 恒 false → **「重启」按钮从未出现过**、`restartService` 恒走 `RESTART_UNSAFE`。单测没抓到是因为测试自造的假 exec 对象也用 `args`，与实现自洽。现按 rc.5 真实形状读取（`arguments` 优先，兼容 0.1.x 的 `args`），并新增两个用真实 `ToolExecution` 形状驱动的回归用例 + 一条「台账 → 归属 → restartable」端到端用例。
+- **面板定位测的是 `display: contents` 元素**：`measurePopup()` 量 `[data-slot="conversation.session.header"]`，而 rc.5 每个 slot 渲染点都是无布局盒的 `display:contents` 锚点，`getBoundingClientRect()` 全 0 → 面板恒落在 `top: 8px`、压住会话 header。现量锚点里真正的元素子节点（无盒子时回退 48px），并给可见交互盒加 `data-window-drag-exclude`（rc.5 起 macOS Desktop 只对 `data-window-drag` 行内的控件自动 `no-drag`）。
+
+### rc.5 适配
+
+- **依赖与类型基线**：`@deepseek-ai/dsh-*` 全部 `^0.2.0-rc.2` → `^0.2.2-rc.5`，`@deepseek-ai/cordis` `~4.0.4` → `~4.1.0`；`@types/node` 升 `^24.9.0`；CI Node 22 → 24（rc.5 要求 ≥ 24.9，Node 22 的绿是假绿）。
+- **运行时依赖 peer 化**：唯一的 `@deepseek-ai` 运行时 import（`@deepseek-ai/dsh-tools`，`lib/host/service-tool.js`）此前只在 devDependencies，现同时进 `peerDependencies`（rc.5 的「peer + dev 双写」要求）。
+- **Cordis 模块身份**：`import type { Context } from 'cordis'` + `declare module 'cordis'` → `@deepseek-ai/cordis`（rc.5 不再发布裸 `cordis` 包，否则类型增广落在另一个模块身份上）。
+- **兼容性门禁**：`package.json` 新增 `engines.dsh: ">=0.2.2-rc.5 <0.3.0"`。此前该范围只写在 `dsh.plugin.json` 里，而 rc.5 全树 0 处读取该文件——等于没有门禁。
+- **客户端模块表**：`tsdown.config.ts` 的 `PLATFORM_MODULES` 补齐 rc.5 种子新增的 `zod` 与 `@tanstack/react-virtual`（此前会静默内联第二份副本）。
+- **客户端激活边**：`dsh.client.inject` 补 `dsh-client-ui-renderer` / `-ui-layout` / `-ui-settings`（实际注册的三个 slot 的 owner 包）。
+
+### 新增能力（跟进 rc.5）
+
+- **框架合成的 `t` seat**：三个 slot 注册项声明 `locale: 'dsh-service-console'`，组件改从 props 取按 namespace 类型化的 `t`。删除模块级 `tr` 绑定、`bindLocale`、`localeSubscribe` 与 `setLangTick` 重渲染 hack；词典改用 rc.5 的类型化对象式注册（`register(ns, { zh, en })`，键域编译期校验）。
+- **Plugin Manager 元数据**：新增 `locale/en.json` / `locale/zh.json`（`meta.title` / `meta.description`）与 `icon.svg`，并补 `exports` 的 `./locale/*.json`、`./icon`——插件在「插件」页不再显示包名 + 通用占位图。
+- **设置页导航图标**：注册 `settings.section.icon`，设置导航显示监视器图标而非默认字形。
+- **会话准确归属**：`classifyOwnership` 新增会话上下文——提供 `sessionId` 时只有台账 `sessionKey` 相等的条目才能确认「本次对话」，另一会话的同工作区启动记录降级为「工作区推断」并写明证据。`service_list` 工具用 `exec.agent.id`，面板用 header 入口（session 作用域）的 `sessionId` 标准 prop；无会话身份的旧调用方保持既有启发式。
+- **变更路由 loopback 守卫**：停止/重启与配置写入只接受本机回环来源（`FORBIDDEN_REMOTE`），避免 Web UI 绑非 loopback 地址时被同网段用来停本机进程；只读接口保持可用。
+- **`service_list` 呈现层**：新增 `presentCall` / `presentResult`（卡片标题与 `kind: 'execute'`）与 `output.presentationMeta`（有界结构化 meta，最多 20 条，可安全持久化到会话日志）。
+
+### 清理
+
+- 删除 `dsh.plugin.json`、`manifest.json`、`dynamic/`（含 `package.json` 的 `dsh.plugin` 块）——rc.5 全树 0 引用，保留只会形成「看起来是活契约」的第二份元数据；`files` 相应精简。
+- 文档：README 移除「动态粘贴」备用路径并声明 DSH/Node 版本要求；`docs/release-checklist.md` 改为两处版本同步（`package.json` / `CHANGELOG.md`）。
+
+### 验证
+
+- `typecheck` 0 错、`build` 0 错、`test` **50/50**（rc.5 依赖 + Node 24.22.3）；`lib/client.js` 的外部请求集（`react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives`）仍是 rc.5 模块表种子的子集。
+- 未做（需要真实 GUI 视觉/交互验证，见审计文档）：A5 右侧栏 tab 迁移、A8 composer dock 常驻 pill、A12 可取消扫描 + `timeoutMs`、A13 8 语言词典。
+
 ## 0.7.2 (2026-10-28)
 
 **i18n 真修复**——修复用户下载安装后（桌面 dsh 客户端）界面退回 `entry.label` 等原始键。0.7.1 只覆盖了热挂载双装载的一半场景，以下两个根因当时均未修复。

@@ -1,5 +1,5 @@
 // dsh-service-console · Host 入口：webServer JSON 路由（逐条注册）+ tools/result 台账监听
-import type { Context } from 'cordis'
+import type { Context } from '@deepseek-ai/cordis'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { ToolRuntime } from '@deepseek-ai/dsh-tools'
 import { SessionLedger } from './host/ledger'
@@ -9,7 +9,10 @@ import { buildServiceTool } from './host/service-tool'
 import { DEFAULT_CONFIG, CONFIG_LIMITS, validateConfigPatch, loadConfigFromFile, saveConfigToFile } from './host/config'
 import type { ActionRecord, ApiResult, Config } from './host/types'
 
-declare module 'cordis' {
+// 0.2.2-rc.5：DSH 只发布 @deepseek-ai/cordis（4.1.0），裸 `cordis` 包已不存在。
+// 平台包（dsh-host-webserver / cordis-plugin-timer）都已 merge 到该模块上，
+// 这里只补本插件额外用到的两个服务面。
+declare module '@deepseek-ai/cordis' {
   interface Context {
     timer: {
       timeout(callback: () => void, delay: number): () => void
@@ -37,6 +40,32 @@ function sendJson(res: unknown, status: number, payload: unknown): void {
   r.statusCode = status
   r.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
   r.end(JSON.stringify(payload))
+}
+
+/** 一次请求的来源信息（handler 的第二个参数） */
+export interface RequestInfo {
+  /** 调用方是否来自本机回环；变更类操作只允许 true。 */
+  loopback: boolean
+}
+
+/**
+ * 调用方是否来自本机回环。
+ *
+ * rc.5 的 `dsh-host-webserver` 允许绑非 loopback 地址（容器 / Pod 场景），
+ * 此时同网段的任何客户端都能请求这些路由。停止/重启进程是**本机**操作，
+ * 变更类路由必须只接受回环来源，否则暴露 Web UI 就等于开放一个远程杀进程入口。
+ *
+ * 只信任 peer socket 地址（不读 `x-forwarded-for` 之类可伪造的请求头）；
+ * 无法判定来源（例如同进程直调、Unix socket）时按本机处理，保持既有行为。
+ */
+export function isLoopbackCaller(remoteAddress: string | undefined | null): boolean {
+  if (!remoteAddress) return true
+  const addr = remoteAddress.trim().toLowerCase()
+  // IPv4-mapped IPv6：::ffff:127.0.0.1
+  const v4 = addr.startsWith('::ffff:') ? addr.slice('::ffff:'.length) : addr
+  if (v4 === '::1' || v4 === 'localhost') return true
+  if (v4 === '127.0.0.1') return true
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4)
 }
 
 export default {
@@ -94,20 +123,27 @@ export default {
       }
       return guard
     }
-    function snapshot() {
-      return buildSnapshot(ledger.list, workspaces(), undefined, protectionGuard())
+    /** 快照（可带调用方会话 id → 「本次对话」归属按 sessionKey 收窄） */
+    function snapshot(sessionId?: string | null) {
+      return buildSnapshot(ledger.list, workspaces(), undefined, protectionGuard(), { sessionId: sessionId ?? null })
+    }
+    /** 请求体里的会话 id（可缺省：HTTP/旧客户端保持启发式归属） */
+    function sessionIdOf(args: Record<string, unknown> | null | undefined): string | null {
+      const v = args?.sessionId
+      return typeof v === 'string' && v !== '' ? v : null
     }
 
     // 路由处理（统一信封 { ok, data | error }）
-    const routes: { path: string; handler: (args: Record<string, unknown>) => Promise<ApiResult> }[] = [
+    // mutating：会改变本机进程/配置的路由——只接受本机回环来源（见 isLoopbackCaller）。
+    const routes: { path: string; mutating?: boolean; handler: (args: Record<string, unknown>, info: RequestInfo) => Promise<ApiResult> }[] = [
       {
         path: '/dsh-sc/api/services/scan',
-        handler: async () => ({ ok: true, data: await snapshot() }),
+        handler: async (args) => ({ ok: true, data: await snapshot(sessionIdOf(args)) }),
       },
       {
         path: '/dsh-sc/api/services/detail',
         handler: async (args) => {
-          const s = await snapshot()
+          const s = await snapshot(sessionIdOf(args))
           const svc = s.services.find((x) => x.id === String(args.serviceId ?? ''))
           if (!svc) return { ok: false, error: { code: 'TARGET_GONE', message: '服务不存在' } }
           return { ok: true, data: { ...svc, recentActions: actionLog.filter((a) => a.serviceId === svc.id).slice(-10) } }
@@ -115,16 +151,22 @@ export default {
       },
       {
         path: '/dsh-sc/api/services/stop',
+        mutating: true,
         handler: async (args) => stopService(deps, String(args.serviceId ?? ''), String(args.mode ?? 'graceful')),
       },
       {
         path: '/dsh-sc/api/services/restart',
+        mutating: true,
         handler: async (args) => restartService(deps, String(args.serviceId ?? '')),
       },
       {
         path: '/dsh-sc/api/config',
-        handler: async (args) => {
+        // 读配置对远程只读放行；只有写（action: 'update'）在 handler 内按来源拒绝。
+        handler: async (args, info) => {
           const a = args || {}
+          if (a.action === 'update' && !info.loopback) {
+            return { ok: false, error: { code: 'FORBIDDEN_REMOTE', message: 'non-loopback caller' } }
+          }
           if (a.action === 'update' && a.patch && typeof a.patch === 'object') {
             const v = validateConfigPatch(a.patch as Record<string, unknown>)
             if (!v.ok) return { ok: false, error: { code: 'BAD_REQUEST', message: v.message } }
@@ -151,13 +193,22 @@ export default {
             kind: 'exact',
             path: route.path,
             handler: async (req, res) => {
+              // P0-5：变更类路由拒绝非回环来源（Web UI 绑非 loopback 地址时，
+              // 同网段客户端不得停/重启本机进程）。读接口保持可用。
+              const info: RequestInfo = {
+                loopback: isLoopbackCaller((req as { socket?: { remoteAddress?: string } })?.socket?.remoteAddress),
+              }
+              if (route.mutating === true && !info.loopback) {
+                sendJson(res, 403, { ok: false, error: { code: 'FORBIDDEN_REMOTE', message: 'non-loopback caller' } })
+                return
+              }
               const body = await readJsonBody(req)
               if (body === null) {
                 sendJson(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: 'invalid JSON body' } })
                 return
               }
               try {
-                const result = await route.handler(body)
+                const result = await route.handler(body, info)
                 sendJson(res, result.ok ? 200 : 400, result)
               } catch (e) {
                 sendJson(res, 500, { ok: false, error: { code: 'INTERNAL', message: String((e as Error)?.message || e) } })
@@ -180,7 +231,7 @@ export default {
     if (tools) {
       ctx.effect(() => {
         try {
-          const off = tools.register(buildServiceTool({ snapshot }))
+          const off = tools.register(buildServiceTool({ snapshot: (sessionId) => snapshot(sessionId) }))
           if (process.env.DSH_SC_DEBUG === '1') {
             console.log(`[dsh-sc] service_list registered: ${String(Boolean(tools.get('service_list')))}`)
           }

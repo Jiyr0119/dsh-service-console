@@ -19,10 +19,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
   ServiceConsoleEntry,
+  ServiceConsoleIcon,
   ServiceConsolePanel,
   ServiceConsoleSettings,
   bindTimer,
-  bindLocale,
 } from './ServiceConsole'
 import { attachLocale, type Translate } from './i18n'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
@@ -54,15 +54,13 @@ export default {
   apply(ctx: ClientContext) {
     bindTimer(ctx.timer)
 
-    // ---------- i18n：反应式注册 + 绑定（桌面 locale 晚到 / 双装载安全，0.7.2） ----------
-    // 桌面客户端 dsh-client-locale 要先 await __DSH_LOCALE__.read()（Electron IPC）
-    // 才 ctx.provide('locale')；0.7.1 的一次性 ctx.get('locale') 此时取到 undefined
-    // 即整体跳过 i18n，UI 退回 entry.label 等原始键（用户下载后失效的根因）。
-    // attachLocale 用 ctx.inject 等服务真正可用后注册/绑定；provider 重启、
-    // dshmarket 热更新双装载都会重新进入并重绑。
-    attachLocale(ctx, NS, [['zh', ZH_DICT], ['en', EN_DICT]], (bound) => {
-      labelT = bound.t
-      bindLocale(bound)
+    // ---------- i18n：词典注册（桌面 locale 晚到 / 双装载安全） ----------
+    // 组件文案由 rc.5 框架合成的 `t` seat 提供（下面每个注册项声明 `locale: NS`），
+    // 语言切换由渲染器按 locale revision 重渲染 outlet——不再需要模块级 bind 与订阅。
+    // 这里只负责：等 locale 服务真正可用后做**类型化对象式**词典注册，并保留一个
+    // 绑定给 slot 的 `label` thunk（列表标签在每次投影时重新读取）。
+    attachLocale(ctx, NS, { zh: ZH_DICT, en: EN_DICT }, (t) => {
+      labelT = t
     })
 
     // ---------- Header 入口按钮 ----------
@@ -73,6 +71,7 @@ export default {
             name: 'conversation.session.header.utilities',
             id: 'dsh-service-console',
             order: 25,
+            locale: NS,
             label: () => labelFn('plugin.name'),
           },
           ServiceConsoleEntry,
@@ -84,7 +83,7 @@ export default {
     ctx.effect(() =>
       ctx.slots.inject('shell.overlay', () =>
         ctx.slots.register(
-          { name: 'shell.overlay', id: 'dsh-service-console-panel' },
+          { name: 'shell.overlay', id: 'dsh-service-console-panel', locale: NS },
           ServiceConsolePanel,
         ),
       ),
@@ -98,9 +97,20 @@ export default {
             name: 'settings.section',
             id: 'dsh-service-console',
             order: 35,
+            locale: NS,
             label: () => labelFn('plugin.name'),
           },
           ServiceConsoleSettings,
+        ),
+      ),
+    )
+
+    // ---------- 设置页导航图标（rc.5 settings.section.icon：按 section id 对齐） ----------
+    ctx.effect(() =>
+      ctx.slots.inject('settings.section.icon', () =>
+        ctx.slots.register(
+          { name: 'settings.section.icon', id: 'dsh-service-console' },
+          ServiceConsoleIcon,
         ),
       ),
     )

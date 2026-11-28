@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { LedgerEntry, Service, Snapshot, WorkspaceLike } from './types'
 import { scanRaw, runCommand, type CommandRunner } from './process-inspector'
 import { redact } from './redaction'
-import { classifyOwnership } from './ownership'
+import { classifyOwnership, type OwnershipContext } from './ownership'
 import { classifyProtection, type ProtectionGuard } from './protection'
 
 function sha256Hex(input: string): string {
@@ -20,6 +20,7 @@ export async function buildSnapshot(
   workspaces: WorkspaceLike[],
   commandRunner: CommandRunner = runCommand,
   guard: ProtectionGuard = {},
+  context: OwnershipContext = {},
 ): Promise<Snapshot> {
   const raw = await scanRaw(commandRunner)
 
@@ -38,7 +39,7 @@ export async function buildSnapshot(
     const startedAt = proc ? proc.startedAt : null
     const fpSource = [pid, startedAt, command || '', cwd || '', listeners.map((l) => l.host + ':' + l.port).sort().join(',')].join('|')
     const serviceId = 'svc_' + sha256Hex(fpSource).slice(0, 12)
-    const cls = classifyOwnership({ cwd, command, startedAt }, ledgers, workspaces)
+    const cls = classifyOwnership({ cwd, command, startedAt }, ledgers, workspaces, context)
     const listenersFinal = listeners.map((l) => ({ ...l, url: isLocalhost(l.host) ? 'http://localhost:' + l.port : null }))
     const prot = classifyProtection({ pid, name: proc?.name, command, cwd, listeners }, guard)
     services.push({

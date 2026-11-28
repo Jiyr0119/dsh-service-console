@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Service console",
+    "description": "Discovers listening TCP ports on this machine, attributes each service to a conversation, workspace, or the machine, and safely stops or restarts local dev servers."
+  }
+}

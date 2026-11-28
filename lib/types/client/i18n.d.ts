@@ -1,57 +1,52 @@
 /**
- * i18n 注册/绑定（热挂载与双装载幂等，0.7.1；locale 晚到反应式挂载，0.7.2）
+ * i18n 注册/绑定（0.8.0：对齐 DSH 0.2.2-rc.5 的 locale 契约）
  *
- * 桌面 dshmarket 热更新会把插件装载两次：第二次 locale.register 抛
- * "already has locale"，webServer.register 抛 "duplicate exact route"。
- * 0.5–0.7.0 的初始化在异常后直接放弃绑定，导致 UI 退回原始键。
- * 这里把注册做成幂等（已注册即跳过），并保证无论注册是否抛错都完成绑定。
+ * rc.5 的 `ctx.locale.register(ns, { zh, en, … })` 是**类型化对象式**重载：一次注册
+ * 全部语种，词典键按 `LocaleNamespaceMap` 的 namespace 联合校验（缺键/多键/拼写错误
+ * 都是编译错误）。3 参逐语种式是给「不在 merge 表里的 namespace」用的降级路径，
+ * 用它会绕过类型校验，因此不再使用。
+ *
+ * 两个真实事故口（0.7.1/0.7.2 已修，这里保留对应机制）：
+ * 1. 桌面竞态：`dsh-client-locale` 的 apply 要先 `await __DSH_LOCALE__.read()`
+ *    （Electron IPC）才 `ctx.provide('locale')`；本插件 apply 先跑，一次性
+ *    `ctx.get('locale')` 取到 undefined 即整体跳过 i18n，UI 永久回显原始键。
+ * 2. 热更新双装载：dshmarket 更新会把插件装载两次，第二次 `register` 抛
+ *    `already has locale`；旧实例卸载时不得撤走词典。
+ *
+ * 对策：`ctx.inject(['locale'], …)` 等 provider fiber 就绪后进入；词典注册幂等且
+ * 有意不随实例卸载撤销。组件文案改由 rc.5 框架合成的 `t` seat 提供
+ * （slot 注册项的 `locale:` 选项），本模块只保留 `label` thunk 需要的绑定。
  */
-import type { ConsoleKey } from './dictionaries';
-/** 平台 locale 服务的最小兼容面（3 参式注册，各版本通用；对象式为 0.2.0+ 专属） */
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
+/** 平台 locale 服务的最小兼容面（rc.5：对象式注册 + namespace 绑定） */
 export interface LocaleCompat {
-    register(ns: string, locale: string, dict: Record<string, string>): (() => void) | unknown;
+    register(ns: string, dicts: Record<string, Record<string, string>>): unknown;
     bind(ns: string): (key: string, params?: Record<string, unknown>) => string;
-    subscribe(fn: () => void): (() => void) | void;
 }
-export type Translate = (key: ConsoleKey, params?: Record<string, unknown>) => string;
-export interface BoundLocale {
-    t: Translate;
-    subscribe: (fn: () => void) => () => void;
-}
+/** 词典键域翻译函数（namespace 联合 + 公共词表兜底） */
+export type Translate = TranslateNS<'dsh-service-console'>;
+/** 语言 id → 词典 */
+export type DictionaryMap = Record<string, Record<string, string>>;
 /**
- * 幂等注册词典：逐语种注册；单条失败（如 already has locale）跳过，
- * 不影响其余语种与后续绑定。返回 disposer（整体可安全清理）。
+ * 幂等注册词典：单次对象式注册；已由先前装载注册（`already has locale`）视为
+ * 成功，其余错误留一条告警而不是静默吞成「UI 回显原始键」。
  */
-export declare function registerDictionaries(locale: LocaleCompat, ns: string, dicts: ReadonlyArray<readonly [string, Record<string, string>]>): () => void;
+export declare function registerDictionaries(locale: LocaleCompat, ns: string, dicts: DictionaryMap): void;
 /**
- * 绑定翻译函数：稳定外层 + 每次取最新 bound（旧版 bind 可能缓存语种）。
- * 变量插值手工兜底（旧版 bound 可能不支持 params）。
+ * 绑定翻译函数：rc.5 的 bound 原生支持 `{param}` 插值；这里仍保留兜底替换，
+ * 以便旧版/桩实现忽略 params 时标签不出现裸占位符。
  */
-export declare function bindTranslator(locale: LocaleCompat, ns: string): BoundLocale;
+export declare function bindTranslator(locale: LocaleCompat, ns: string): Translate;
 /** 宿主上下文最小面：本模块只用到 get / inject（真实 ctx 来自 @deepseek-ai/cordis） */
 export interface PluginContextCompat {
     get(name: string, strict?: boolean): unknown;
     inject(deps: string[], callback: (ctx: PluginContextCompat) => void): unknown;
 }
 /**
- * 反应式 i18n 挂载（0.7.2）：等 locale 服务真正可用后再注册/绑定。
- *
- * 0.7.1 在 apply 里一次性 `ctx.get('locale')`，有两个真实事故口，UI 都会
- * 退回 `entry.label` 等原始键：
- *
- * 1. 服务晚到（桌面竞态）：桌面客户端 `globalThis.__DSH_LOCALE__` 存在时，
- *    dsh-client-locale 的 apply 要先 `await bridge.read()`（Electron IPC）才
- *    `ctx.provide('locale')`；本插件 apply 先跑，get 取到 undefined 即整体
- *    跳过 i18n。浏览器开发环境无 bridge、provide 同步完成，所以“本地验证
- *    通过、用户下载后失效”。另外 cordis 的 get(strict) 在 provider fiber
- *    尚未落定（state != 2）时同样返回 undefined。
- * 2. 热更新双装载的 dispose 顺序：dshmarket 更新会把插件装载两次，第二次
- *    register 抛 already has locale 被跳过；随后旧实例卸载时若把词典 disposer
- *    掉，词典即被撤走，留下没有词典的新实例回显原始键。
- *
- * 对策：`ctx.inject(['locale'], …)` 按平台注入等待语义在服务真正可用
- * （provider fiber 就绪）后才进入；provider 重启/热更新重载都会重新进入
- * 回调并重绑；词典注册保持幂等，且有意不在实例卸载时撤销（见上第 2 条），
- * 注册本身只增不减，对双装载安全。
+ * 反应式 i18n 挂载：等 locale 服务真正可用（provider fiber 就绪）后注册词典，
+ * 并把绑定好的翻译函数交给调用方（用于 slot 注册项的 `label` thunk——它在每次
+ * 投影时被重新读取，因此语言切换无需重新注册）。
  */
-export declare function attachLocale(ctx: PluginContextCompat, ns: string, dicts: ReadonlyArray<readonly [string, Record<string, string>]>, onBound: (bound: BoundLocale) => void): void;
+export declare function attachLocale(ctx: PluginContextCompat, ns: string, dicts: DictionaryMap, onReady: (t: Translate) => void): void;
+/** 动态错误码 → 词典键（`err.<CODE>`）；未收录的码回退 fallback */
+export declare function errorText(t: Translate, code: string, fallback: string): string;

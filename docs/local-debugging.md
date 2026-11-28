@@ -90,7 +90,7 @@ ls -la ~/.dsh/profiles/dev/node_modules/@jiyr0119/dsh-service-console
 
 ```bash
 # 1. 升级版本号
-# package.json 和 dsh.plugin.json 中的 version 同步修改
+# 版本号只需改 package.json（0.8.0 起 dsh.plugin.json / manifest.json 已删除）
 
 # 2. 运行测试
 npm test
