@@ -1,0 +1,126 @@
+# dsh-service-console 路线图
+
+> 基线：**v0.8.0**（2026-11-28 发布，npm `latest`）+ **DSH 0.2.2-rc.5**
+> 上游依据：`docs/rc5-upgrade-review.zh.md`（rc.5 兼容性审计与实施状态）
+> 本文件是「接下来做什么、为什么、怎么验收」的唯一来源；`PRD.zh.md` 保留产品定义，`TASKS.zh.md` 保留历史任务。
+
+---
+
+## 0. 当前基线
+
+| 维度 | 现状 |
+|---|---|
+| 版本 | 0.8.0（`engines.dsh: >=0.2.2-rc.5 <0.3.0`，Node ≥ 24.9） |
+| 测试 | 50 个用例：纯函数（发现/归属/脱敏/受保护）→ 契约（真实 `ToolExecution`、slot props、loopback）→ 集成（真实 `lsof` + 临时 HTTP server） |
+| 客户端面 | 3 个 slot：`conversation.session.header.utilities`（入口）、`shell.overlay`（抽屉面板）、`settings.section` + `settings.section.icon`（设置页） |
+| 宿主面 | 6 条 `webServer` JSON 路由（scan/detail/stop/restart/config/actions）、1 个只读模型工具 `service_list`、`tools/result` 台账监听、配置持久化 |
+| 已知缺口 | 面板仍走自造抽屉 + 读其他插件 DOM 量位置；`service_list` 只有通用行；无自动 UI 烟测；Windows 不支持；7 种语言缺词典 |
+
+v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段导致「重启」从未可用；面板定位测 `display:contents` 锚点），以及把整条工具链对齐 rc.5。
+
+---
+
+## 1. 产品定位与原则
+
+**一句话**：DSH 里「本机开发服务」的发现、归属与安全生命周期面板。
+
+**原则（不随版本漂移）**
+
+1. **只读优先**：默认只读，变更操作必须二次确认 + 受保护判定 + 来源校验。
+2. **受保护进程永不操作**：系统关键进程、root 进程、DSH 自身端口/宿主进程。
+3. **不做通用进程管理器**：只覆盖「开发服务」这一窄场景，其余交给系统工具。
+4. **模型不给杀进程能力**：`service_list` 永远只读；生命周期只走 UI/API。
+5. **不自建 UI 词表**：能用 `@deepseek-ai/dsh-client-ui-primitives` 就不手写，减少每次 DSH 升级的漂移面。
+6. **质量门**：`typecheck` + `build` + `test` 全绿 **且** 真机 GUI 验收；每次 DSH 新 rc 走一遍兼容审计。
+
+---
+
+## 2. 版本线路
+
+### 2.1 0.9.0 — UI 收口（视觉与交互对齐平台）
+
+**目标**：把「自造浮层抽屉」升级为平台原生面板，消灭所有自造 UI 与模块级可变状态。
+
+| ID | 项 | 内容 | 价值 | 成本 | 风险 |
+|---|---|---|---|---|---|
+| M1 | 右侧栏 tab 迁移 | `ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`/`.tab.title` + `sidebar.right.tab.guide.entry`；删除 `measurePopup()`、全局 open store、抽屉动画、面板内重复的「设置」tab | 可拖宽/停靠/按会话记忆/键盘可达；删掉插件指南明确禁止的「读其他插件 DOM 估位置」 | L | 中（结构性） |
+| M2 | `service_list` 聊天卡片（客户端半） | 注册 `tool.call.toolview` keyed `service_list`：一行一个服务（归属 Tag/端口/URL/受保护标记）+ 行内「打开 URL」「停止/重启」（复用同一守卫与二次确认）+「打开控制台」 | 模型的服务清单从文本墙变成可操作卡片，是零跳转的第二入口 | M | 中（meta 持久化需限长；组件抛错会空白，需纯文本兜底） |
+| M3 | composer 常驻 pill | `conversation.composer.dock`：仅当本会话有归属服务时出现「2 services · :3000, :5173」 | 起服务的那一刻就可见，无需开面板 | S–M | 低（无归属时隐藏） |
+| M4 | 采用 primitives | `Tag`/`StateDot`/`SegmentedControl`/`Input`/`DisclosureRow`/`RiskConfirmation`/`SettingsForm`/`useClipboardCopy` 替换手写徽标、分段控件、确认翻转、设置行 | 焦点环/键盘模式/主题 token 自动对齐，升级漂移面归零 | M | 中（先小步替换单个组件） |
+| M5 | 无障碍与主题收口 | 键盘可达、可见焦点、`prefers-reduced-motion`、深浅色 token、对比度 ≥ 4.5:1（WCAG 2.2 AA） | 与官方插件一致的可访问性 | S | 低 |
+
+**验收**：真机清单（中/英 × 深/浅 × 125% 缩放；macOS 拖拽区；Esc 关闭；焦点回归；面板打开时列表自动刷新不叠定时器）；`grep` 确认 `src/` 不再出现其他插件的 DOM 选择器；无模块级可变状态。
+**建议**：M1 与 M15（自动烟测）**配对做**——结构性改动没有自动验收就是赌博。
+
+### 2.2 0.10.0 — 运行时健壮性
+
+| ID | 项 | 内容 | 价值 | 成本 |
+|---|---|---|---|---|
+| M6 | 可取消扫描 + `timeoutMs` | `execFile` + `AbortSignal` 替换 `execFileSync`；给 `service_list` 声明 `timeoutMs` | 面板 8s 超时、模型取消都能真正中止子进程 | M |
+| M7 | 扫描性能 | `lsof -F` 机器可读输出、`ps` 合并调用、结果缓存 + 去抖；>200 服务虚拟列表 | 大机器不卡（当前每次 4 次进程调用） | M |
+| M8 | 配置体系 | 导出 Schemastery `Config`（rc.5 插件契约）替换手写 `validateConfigPatch`；配置迁到 profile 作用域存储 | 得到平台级校验/默认值/文档 | S–M |
+| M9 | 错误分类统一 | 错误码 → 词典键全量覆盖；补 `SCAN_FAILED`/`PERMISSION_DENIED` 真实路径 | 用户看到的是「为什么」而不是 `INTERNAL` | S |
+| M10 | 台账持久化（评估） | 用 `ctx.sessionProjections` 单元替代内存台账 | fork/重启后归属仍正确 | M |
+
+**验收**：注入式故障（lsof 超时、部分输出、权限拒绝、进程刚退出）全部有确定行为；500 服务扫描 < 300ms；`service_list` 取消在 1s 内返回。
+
+### 2.3 0.11.0 — 生态与可发现性
+
+| ID | 项 | 内容 |
+|---|---|---|
+| M11 | 8 语言词典 | `zh/en/ja/es/fr/de/ru/pt`（rc.5 内置语言集），可分批 |
+| M12 | 插件详情页 | `meta.detail` + 单图 preview；刷新 README 截图/GIF（当前 gif 还是 0.2.0） |
+| M13 | 文档 | 用户指南、故障排查、**兼容矩阵**（DSH 版本 × 平台） |
+| M14 | 分发 | awesome-dsh-plugin / dsh-market 提交更新，keywords 复核 |
+
+### 2.4 1.0.0 — 稳定契约
+
+| ID | 项 | 内容 |
+|---|---|---|
+| M15 | GUI 自动烟测 | browser-qa/Playwright：启动临时 web profile → 打开面板 → 校验入口/面板/设置页/扫描结果/拖拽区。**这是当前最大瓶颈**（所有 UI 变更都靠手验） |
+| M16 | 兼容矩阵 CI | Node 24 × {macOS, Linux} × DSH {rc.5, 下一个 rc}；每次 DSH 升级自动跑 |
+| M17 | API 稳定性 | 路由/工具/配置 schema 版本化；破坏性变更走 minor + 迁移说明 |
+| M18 | Windows | 评估 `Get-NetTCPConnection` / PowerShell 实现，或明确写进 non-goal |
+| M19 | 安全复审 | 路由鉴权（loopback 已完成）、命令注入面（`shellQuote` 全路径）、配置文件写入权限 |
+
+---
+
+## 3. 跨版本工程项
+
+- **DSH 升级流程**：新 rc 发布 → 复用 `docs/rc5-upgrade-review.zh.md` 的模板（升级指南全量 + 平台 API 对照 + 依赖升级 + 真机验收）→ 产出审计 + 一个 minor。
+- **测试金字塔**：纯函数单测 → 契约测试（真实 `ToolExecution` / slot props / 路由信源）→ 集成（真实 `lsof` + 临时 HTTP server）→ GUI 自动烟测（M15）。新功能必须补「真实形状」用例，禁止只用自己的假对象自证（v0.8.0 的两个 bug 就是这么漏掉的）。
+- **发布**：已自动化（tag → GitHub Release → trusted publishing + Sigstore provenance）；待补 release notes 模板与「发布后冒烟」脚本化。
+- **依赖策略**：`@deepseek-ai/*` 跟随 rc 精确钉；每版更新 `engines.dsh`；`peerDependencies` 与 `devDependencies` 双写运行时包。
+
+---
+
+## 4. 非目标（明确不做）
+
+- 通用进程管理器 / 自动清理 / 强杀受保护进程。
+- 把 stop/restart 暴露给模型（安全边界）。
+- 多机 / 远程服务管理（超出「本地」定位）。
+- 自建 UI 组件库（改用 primitives）。
+- 在 1.0 之前承诺跨大版本 API 稳定。
+
+---
+
+## 5. 待决策（需要你拍板）
+
+1. **右侧栏迁移（M1）** 会让 console 变成 session 作用域（无会话则无 console）——接受吗？还是保留 `shell.overlay` 浮层、只做「不读别人 DOM」的定位修复？
+2. **台账持久化（M10）** 是否值得？换来跨重启/fork 正确的归属，成本 M。
+3. **Windows（M18）** 进 1.0 范围，还是明确列为 non-goal？
+4. **发布节奏**：0.9.0 是否等 M15 自动烟测落地后再发（推荐），还是先发 UI 再看？
+5. **新功能边界**：是否需要「启动命令收藏 / 一键启动」（当前只做发现 + 生命周期）？这会把插件从「观察者」推向「启动器」，与原则 3 有张力。
+
+---
+
+## 6. 推荐执行顺序
+
+```
+0.9.0:  M15(自动烟测) → M1(右侧栏) → M2(卡片) → M3(pill) → M4(primitives) → M5(a11y)
+0.10.0: M8(Config schema, 顺手) → M6(可取消) → M7(性能) → M9(错误) → M10(评估)
+0.11.0: M13(文档/矩阵) → M11(8 语言) → M12(详情页) → M14(分发)
+1.0.0:  M16(矩阵 CI) → M17(稳定性) → M18(Windows 决策) → M19(安全复审)
+```
+
+理由：先把「改 UI 不会瞎」这个前置条件补上（M15），再做结构性迁移（M1），其余按依赖与成本递增；配置体系（M8）成本最低、长期收益最高，随手做掉。
