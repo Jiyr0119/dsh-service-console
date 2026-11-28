@@ -12,8 +12,6 @@
 
 .summary { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11.5px; }
 
-.head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-.title { font-weight: 600; font-size: 12.5px; }
 .spacer { flex: 1; }
 .openConsole {
   flex: none; height: 24px; padding: 0 8px; border-radius: 6px;
@@ -27,7 +25,7 @@
 }
 
 .row { padding: 6px 0; border-top: 1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.12)); }
-.row:first-of-type { border-top: 0; }
+.row + .row { border-top: 1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.12)); }
 .rowMain { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
 .dot { font-size: 8px; line-height: 1; flex: none; }
 .name { font-weight: 600; word-break: break-word; }
@@ -65,3 +63,12 @@
 .confirmOk:hover { opacity: .88; }
 .confirmOk:disabled { opacity: .55; cursor: default; }
 .confirmOk:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6); outline-offset: 1px; }
+
+/* 二次确认行（与面板同构：确认文案 + 主操作 + 取消） */
+.confirmRow {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px;
+  padding: 6px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #e7b85d) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #e7b85d) 15%, transparent);
+}
+.confirmTxt { flex: 1; min-width: 0; font-size: 11px; color: var(--dsw-alias-label-secondary, #b0b3ba); }

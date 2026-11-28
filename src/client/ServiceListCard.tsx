@@ -185,30 +185,36 @@ export function ServiceListCard(props: ServiceListCardProps): React.ReactElement
                   </a>
                 )}
                 <span className={css.spacer} />
-                {controllable && isConfirming ? (
-                  <>
-                    <button type="button" className={css.confirmOk} disabled={pending}
-                      onClick={() => confirmAction(row, confirming.action)}>
-                      {pending ? t('action.pending') : t('action.confirm')}
-                    </button>
-                    <button type="button" className={css.action} onClick={() => setConfirming(null)}>
-                      {t('action.cancel')}
-                    </button>
-                  </>
-                ) : null}
-                {controllable && !isConfirming ? (
+                {controllable ? (
                   <button type="button" className={css.action} disabled={pending}
                     onClick={() => { setConfirming({ id: row.id, action: 'stop' }); setOpResult(null) }}>
-                    {t('action.stop')}
+                    {isConfirming && confirming.action === 'stop' ? t('confirm.stop') : t('action.stop')}
                   </button>
                 ) : null}
-                {controllable && !isConfirming && row.restartable ? (
+                {controllable && row.restartable ? (
                   <button type="button" className={css.action} disabled={pending}
                     onClick={() => { setConfirming({ id: row.id, action: 'restart' }); setOpResult(null) }}>
-                    {t('action.restart')}
+                    {isConfirming && confirming.action === 'restart' ? t('confirm.restart') : t('action.restart')}
                   </button>
                 ) : null}
               </div>
+              {controllable && isConfirming ? (
+                <div className={css.confirmRow}>
+                  <span className={css.confirmTxt}>
+                    {t('card.confirm', {
+                      name: row.name,
+                      action: confirming.action === 'stop' ? t('action.stop') : t('action.restart'),
+                    })}
+                  </span>
+                  <button type="button" className={css.confirmOk} disabled={pending}
+                    onClick={() => confirmAction(row, confirming.action)}>
+                    {pending ? t('action.pending') : t('action.confirm')}
+                  </button>
+                  <button type="button" className={css.action} onClick={() => setConfirming(null)}>
+                    {t('action.cancel')}
+                  </button>
+                </div>
+              ) : null}
               {result === null ? null : (
                 <div className={result.ok ? css.okText : css.error}>
                   {(result.ok ? '✅ ' : '⛔ ') + result.text}

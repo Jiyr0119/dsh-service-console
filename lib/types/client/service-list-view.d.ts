@@ -41,6 +41,11 @@ export interface ServiceListViewModel {
     truncated: number;
 }
 /**
+ * 只接受 http(s) + 回环主机；其余（含 `javascript:`、`data:`、外部域名）一律 null。
+ * @param value meta 里的 url 字段（unknown）
+ */
+export declare function safeServiceUrl(value: unknown): string | null;
+/**
  * `presentationMeta` → 卡片视图模型。
  * @param meta 持久化的 meta（`unknown`：旧会话可能没有，或形状已变）
  * @returns 可渲染模型；`null` 表示「没有可用 meta」，调用方应回退到纯文本内容

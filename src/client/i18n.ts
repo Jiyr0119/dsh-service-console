@@ -98,11 +98,3 @@ export function attachLocale(
     onReady(bindTranslator(locale, ns))
   })
 }
-
-/** 动态错误码 → 词典键（`err.<CODE>`）；未收录的码回退 fallback */
-export function errorText(t: Translate, code: string, fallback: string): string {
-  if (!code) return fallback
-  const key = ('err.' + code) as ConsoleKey
-  const s = t(key)
-  return s === key ? fallback : s
-}

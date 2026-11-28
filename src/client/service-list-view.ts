@@ -84,6 +84,26 @@ function ownershipOf(value: unknown): Ownership {
     : 'unknown'
 }
 
+/** 允许打开的主机名：只认本机回环（meta 可被篡改，不能让卡片变成钓鱼链接） */
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
+/**
+ * 只接受 http(s) + 回环主机；其余（含 `javascript:`、`data:`、外部域名）一律 null。
+ * @param value meta 里的 url 字段（unknown）
+ */
+export function safeServiceUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value === '' || value.length > 2048) return null
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+  // 返回原串（已校验），保留用户/宿主写入时的端口与路径形态
+  return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) ? value : null
+}
+
 /** 单行投影：缺 id 的行直接丢弃（没有稳定 key 无法渲染，也无法操作） */
 function projectRow(value: unknown): ServiceListRow | null {
   const raw = asRecord(value)
@@ -91,7 +111,7 @@ function projectRow(value: unknown): ServiceListRow | null {
   const id = typeof raw.id === 'string' ? raw.id : ''
   if (id === '') return null
   const name = typeof raw.name === 'string' && raw.name !== '' ? raw.name : id
-  const url = typeof raw.url === 'string' && /^https?:\/\//i.test(raw.url) ? raw.url.slice(0, 2048) : null
+  const url = safeServiceUrl(raw.url)
   return {
     id,
     name: name.slice(0, 200),
@@ -111,7 +131,8 @@ function projectRow(value: unknown): ServiceListRow | null {
 export function projectServiceListMeta(meta: unknown): ServiceListViewModel | null {
   const raw = asRecord(meta)
   if (raw === null) return null
-  const services = Array.isArray(raw.services) ? raw.services : null
+  // 只认自有属性：meta 来自持久化日志，`__proto__`/原型链注入不得被当作数据
+  const services = Object.hasOwn(raw, 'services') && Array.isArray(raw.services) ? (raw.services as unknown[]) : null
   if (services === null) return null
   const rows: ServiceListRow[] = []
   for (const entry of services) {

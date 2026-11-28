@@ -48,5 +48,3 @@ export interface PluginContextCompat {
  * 投影时被重新读取，因此语言切换无需重新注册）。
  */
 export declare function attachLocale(ctx: PluginContextCompat, ns: string, dicts: DictionaryMap, onReady: (t: Translate) => void): void;
-/** 动态错误码 → 词典键（`err.<CODE>`）；未收录的码回退 fallback */
-export declare function errorText(t: Translate, code: string, fallback: string): string;

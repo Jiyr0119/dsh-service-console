@@ -19,6 +19,7 @@ export declare const ZH_DICT: {
     'svc.noSvc': string;
     'card.summary': string;
     'card.more': string;
+    'card.confirm': string;
     'svc.ports': string;
     'svc.pid': string;
     'svc.command': string;
@@ -99,6 +100,7 @@ export declare const EN_DICT: {
     'svc.noSvc': string;
     'card.summary': string;
     'card.more': string;
+    'card.confirm': string;
     'svc.ports': string;
     'svc.pid': string;
     'svc.command': string;

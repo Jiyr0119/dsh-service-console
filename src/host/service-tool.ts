@@ -124,7 +124,7 @@ export function buildServiceTool(deps: ServiceToolDeps) {
           protected: s.protected,
           restartable: s.restartable,
           // 只在 loopback 监听时给可点 URL（与面板同一判定），否则 null
-          url: typeof s.url === 'string' && s.url !== '' ? s.url : null,
+          url: typeof s.url === 'string' && s.url !== '' ? s.url.slice(0, 2048) : null,
         })),
       }),
       render: (_args, value) => {

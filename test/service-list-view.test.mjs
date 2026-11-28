@@ -79,3 +79,38 @@ test('空列表（本机无监听）也可渲染', () => {
   assert.deepEqual(model.rows, [])
   assert.equal(serviceListPorts(model), '', '无端口时返回空串（组件自行本地化）')
 })
+
+test('原型链注入的 services 不被当作数据（只认自有属性）', () => {
+  const evil = Object.create({ services: [{ id: 'inherited', name: 'x', ports: '1' }] })
+  assert.equal(projectServiceListMeta(evil), null)
+  // 自有属性正常
+  const ok = Object.assign(Object.create({ services: [] }), { services: [{ id: 'a', name: 'a', ports: '1' }] })
+  const model = projectServiceListMeta(ok)
+  assert.equal(model.rows.length, 1)
+  assert.equal(model.rows[0].id, 'a')
+})
+
+// ---------- URL 回环白名单（meta 不可信：scheme 白名单不够，必须校验主机名） ----------
+test('safeServiceUrl：只放行 http(s) + loopback 主机名', async () => {
+  const { safeServiceUrl } = await import('../lib/client/service-list-view.js')
+  const allowed = [
+    'http://localhost:3000',
+    'https://localhost:3000/x',
+    'http://127.0.0.1:8080',
+    'http://[::1]:8080',
+  ]
+  for (const url of allowed) assert.equal(safeServiceUrl(url), url, url)
+  const denied = [
+    'https://evil.example/phish', 'http://evil.example:3000', '//evil.example', 'javascript:alert(1)',
+    'data:text/html,<script>', 'file:///etc/passwd', 'http://127.0.0.1.evil.example/', '', null, undefined, 42,
+    'http://' + 'a'.repeat(3000),
+  ]
+  for (const url of denied) assert.equal(safeServiceUrl(url), null, String(url))
+})
+
+test('投影：非回环 url 被清成 null', () => {
+  const model = projectServiceListMeta(meta({
+    services: [{ id: 'a', name: 'n', ports: '1', ownership: 'other-local', protected: false, url: 'https://evil.example/x' }],
+  }))
+  assert.equal(model.rows[0].url, null)
+})
