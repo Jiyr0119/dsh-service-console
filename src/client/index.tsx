@@ -23,6 +23,7 @@ import {
   ServiceConsolePanel,
   ServiceConsoleSettings,
   bindTimer,
+  consolePanel,
 } from './ServiceConsole'
 import { attachLocale, type Translate } from './i18n'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
@@ -61,6 +62,23 @@ export default {
     // 绑定给 slot 的 `label` thunk（列表标签在每次投影时重新读取）。
     attachLocale(ctx, NS, { zh: ZH_DICT, en: EN_DICT }, (t) => {
       labelT = t
+    })
+
+    // ---------- 公开集成点：打开/关闭控制台 ----------
+    // 一个 DOM 事件既是给未来快捷键（M10）与第三方入口的契约，也是 GUI 冒烟
+    // （M15）里不依赖会话上下文就能打开面板的稳定入口。
+    ctx.effect(() => {
+      const open = (): void => consolePanel.open()
+      const close = (): void => consolePanel.close()
+      const toggle = (): void => consolePanel.toggle()
+      window.addEventListener('dsh-service-console:open', open)
+      window.addEventListener('dsh-service-console:close', close)
+      window.addEventListener('dsh-service-console:toggle', toggle)
+      return () => {
+        window.removeEventListener('dsh-service-console:open', open)
+        window.removeEventListener('dsh-service-console:close', close)
+        window.removeEventListener('dsh-service-console:toggle', toggle)
+      }
     })
 
     // ---------- Header 入口按钮 ----------

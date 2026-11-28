@@ -16,6 +16,17 @@ interface TimerLike {
     timeout(callback: () => void, delay: number): () => void;
 }
 export declare function bindTimer(t: TimerLike): void;
+declare function toggleOpen(): void;
+declare function closePanel(): void;
+/**
+ * 公开的开合集成点（供快捷键、其他插件与 GUI 冒烟使用）。
+ * 面板的可见性只由 store 决定，任何入口都走同一份状态，不会出现两份真相。
+ */
+export declare const consolePanel: {
+    open: () => void;
+    close: typeof closePanel;
+    toggle: typeof toggleOpen;
+};
 type ServiceScope = 'conversation' | 'workspace' | 'machine';
 interface ConfigData {
     refreshInterval: number;

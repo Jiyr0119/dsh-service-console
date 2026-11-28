@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased（0.9.0 开发中）
+
+### 工程（M15 · GUI 自动烟测 = 发布门禁）
+
+- 新增 `scripts/gui-smoke.mjs` + `npm run smoke:gui`：真实 DSH CLI → 隔离临时 home + web profile → 打包安装插件 → 真实 Chromium（Playwright）→ 断言「插件激活 / 面板打开 / 真实扫描完成 / 服务行渲染 / 设置页 / Esc 关闭 / 无 console error」，结束自动清理。
+- 隔离性：用 `DSH_HOME` 指向临时目录，会话、配置、插件都不落进真实 `~/.dsh`；删除前校验路径必须是 `$TMPDIR` 下的专用 profile，避免误删。
+- 安装形态取**打包产物**（`npm pack` + `dsh plugin add`）而非 `link`：link 会跳过 peer 解析（插件唯一的运行时 `@deepseek-ai` import 正是 peer `dsh-tools`），tarball 安装同时验证了用户真正装到的东西。
+- 新增公开集成点 `dsh-service-console:open|close|toggle` DOM 事件：既是未来快捷键（M10）与第三方入口的契约，也让冒烟不依赖会话上下文即可打开面板。
+- 为冒烟补稳定测试缝：`data-dsh-sc="entry|panel|settings|row"`、`data-dsh-sc-phase`、`data-dsh-sc-tab`、`data-dsh-sc-ownership/ports`。
+- 首跑即抓到真实行为：扫描把 DSH Web 控制台自身端口 `:3080` 正确判为 `protected`。
+
 ## 0.8.0 (2026-11-28)
 
 **DSH 0.2.2-rc.5 适配**——按 `docs/rc5-upgrade-review.zh.md` 的审计结论实施：把类型/打包基线提到 rc.5，修掉两个从 0.2.0-rc.2 起就静默存在的真 bug，并跟进 rc.5 新提供的平台能力。

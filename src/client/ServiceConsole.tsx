@@ -60,6 +60,12 @@ function setOpen(v: boolean): void { store.open = v; store.listeners.forEach((l)
 function toggleOpen(): void { setOpen(!store.open) }
 function closePanel(): void { setOpen(false) }
 
+/**
+ * 公开的开合集成点（供快捷键、其他插件与 GUI 冒烟使用）。
+ * 面板的可见性只由 store 决定，任何入口都走同一份状态，不会出现两份真相。
+ */
+export const consolePanel = { open: (): void => setOpen(true), close: closePanel, toggle: toggleOpen }
+
 // ---------- 归属 badge 色彩 ----------
 type OwnershipLevel = 'conversation-confirmed' | 'workspace-inferred' | 'other-local' | 'unknown' | 'protected'
 const OWNERSHIP_COLOR: Record<OwnershipLevel, string> = {
@@ -152,6 +158,7 @@ export function ServiceConsoleEntry({ t, sessionId }: { t: ConsoleT; sessionId?:
   React.useEffect(() => { store.sessionId = sessionId ?? null }, [sessionId])
   return (
     <button type="button" className={styles.headerBtn + (on ? ' ' + styles.headerBtnOn : '')}
+      data-dsh-sc="entry" data-dsh-sc-on={on ? 'true' : 'false'}
       onClick={toggleOpen} title={t('entry.tip')} aria-label={t('entry.tip')}>
       <span>{t('entry.label')}</span>
       <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">
@@ -209,7 +216,7 @@ export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: Cons
   }
   if (!config) return <div className={styles.setPage}><div className={styles.note}>Loading…</div></div>
   return (
-    <div className={styles.setPage}>
+    <div className={styles.setPage} data-dsh-sc="settings">
       <div className={styles.setSection}>{tr('settings.general')}</div>
       <div className={styles.setRow}>
         <div className={styles.setInfo}>
@@ -494,7 +501,7 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
           const isConfirming = confirming?.id === svc.id
           const result = opResult?.id === svc.id ? opResult : null
           return (
-            <div key={svc.id} className={styles.row}>
+            <div key={svc.id} className={styles.row} data-dsh-sc="row" data-dsh-sc-ownership={level} data-dsh-sc-ports={ports}>
               <div className={styles.rowMain}>
                 <span className={styles.rowDot} style={{ color: badgeColor }}>●</span>
                 <span className={styles.rowName}>{svc.name}</span>
@@ -588,6 +595,9 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
           否则在面板上按下会拖动窗口。放在可见交互盒（.popup）上，不是 click-through 的 .layer。 */}
       <div className={styles.popup + (shown ? ' ' + styles.popupOn : '')}
         data-window-drag-exclude
+        data-dsh-sc="panel"
+        data-dsh-sc-phase={view.phase}
+        data-dsh-sc-tab={tab}
         style={{ top: rect.top, height: rect.height }}>
         {/* Head */}
         <div className={styles.head}>
@@ -607,7 +617,7 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
         </div>
         {/* Tab 栏 */}
         <div className={styles.tabs} role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'services'}
+          <button type="button" role="tab" data-dsh-sc-tabbtn="services" aria-selected={tab === 'services'}
             className={styles.tab + (tab === 'services' ? ' ' + styles.tabOn : '')}
             onClick={() => setTab('services')}>
             <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">
@@ -617,7 +627,7 @@ export function ServiceConsolePanel({ t }: { t: ConsoleT }): React.ReactElement 
             <span>{tr('tab.services')}</span>
             <span className={styles.tabInd} />
           </button>
-          <button type="button" role="tab" aria-selected={tab === 'settings'}
+          <button type="button" role="tab" data-dsh-sc-tabbtn="settings" aria-selected={tab === 'settings'}
             className={styles.tab + (tab === 'settings' ? ' ' + styles.tabOn : '')}
             onClick={() => setTab('settings')}>
             <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">

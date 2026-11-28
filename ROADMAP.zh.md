@@ -77,8 +77,8 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 
 | ID | 项 | 内容 |
 |---|---|---|
-| M15 | GUI 自动烟测 | browser-qa/Playwright：启动临时 web profile → 打开面板 → 校验入口/面板/设置页/扫描结果/拖拽区。**这是当前最大瓶颈**（所有 UI 变更都靠手验） |
-| M16 | 兼容矩阵 CI | Node 24 × {macOS, Linux} × DSH {rc.5, 下一个 rc}；每次 DSH 升级自动跑 |
+| M15 | GUI 自动烟测 ✅ **已完成（`npm run smoke:gui`）** | Playwright + 隔离 `DSH_HOME` + 临时 web profile + 打包安装：插件激活 / 面板 / 真实扫描 / 服务行 / 设置页 / Esc / console error。CI 待接入 |
+| M16 | 兼容矩阵 CI | Node 24 × {macOS, Linux} × DSH {rc.5, 下一个 rc}；**并把 `npm run smoke:gui` 接进 GitHub Actions**（需 `npx playwright install --with-deps chromium`） |
 | M17 | API 稳定性 | 路由/工具/配置 schema 版本化；破坏性变更走 minor + 迁移说明 |
 | M18 | Windows | 评估 `Get-NetTCPConnection` / PowerShell 实现，或明确写进 non-goal |
 | M19 | 安全复审 | 路由鉴权（loopback 已完成）、命令注入面（`shellQuote` 全路径）、配置文件写入权限 |
@@ -104,15 +104,24 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 
 ---
 
-## 5. 待决策（需要你拍板）
+## 5. 决策记录（2026-11-28 已拍板）
 
-1. **右侧栏迁移（M1）** 会让 console 变成 session 作用域（无会话则无 console）——接受吗？还是保留 `shell.overlay` 浮层、只做「不读别人 DOM」的定位修复？
-2. **台账持久化（M10）** 是否值得？换来跨重启/fork 正确的归属，成本 M。
-3. **Windows（M18）** 进 1.0 范围，还是明确列为 non-goal？
-4. **发布节奏**：0.9.0 是否等 M15 自动烟测落地后再发（推荐），还是先发 UI 再看？
-5. **新功能边界**：是否需要「启动命令收藏 / 一键启动」（当前只做发现 + 生命周期）？这会把插件从「观察者」推向「启动器」，与原则 3 有张力。
+| # | 问题 | 决定 | 对路线的影响 |
+|---|---|---|---|
+| 1 | 右侧栏迁移是否接受「console 变 session 作用域」 | **接受，按方案迁移** | M1 直接替换 `shell.overlay` 抽屉；`settings.section` 保持全局（无会话也能改配置） |
+| 2 | 台账迁到 session projection | **值得做** | M10 从「评估」提升为必做项，进 0.10.0 |
+| 3 | Windows 支持 | **进 1.0 范围** | M18 从「评估/可能 non-goal」提升为 1.0 必做交付；需 `Get-NetTCPConnection`/PowerShell 实现 + Win 平台 CI |
+| 4 | 发布节奏 | **等 M15 自动烟测落地后再发 0.9.0** | M15 成为 0.9.0 的**发布门禁**：没有 GUI 自动烟测绿，不发版 |
+| 5 | 功能边界（一键启动/命令收藏） | **按推荐：不做** | 保持「观察者 + 生命周期」定位；README/ROADMAP 的非目标中明确写出 |
 
----
+影响后的执行顺序（M15 前移到最前、M18 进 1.0 必做）：
+
+```
+0.9.0:  M15(自动烟测=发布门禁) → M1(右侧栏) → M2(卡片) → M3(pill) → M4(primitives) → M5(a11y)
+0.10.0: M8(Config schema) → M6(可取消) → M7(性能) → M9(错误) → M10(projection 台账)
+0.11.0: M13(文档/矩阵) → M11(8 语言) → M12(详情页) → M14(分发)
+1.0.0:  M16(矩阵 CI) → M17(稳定性) → M18(Windows) → M19(安全复审)
+```
 
 ## 6. 推荐执行顺序
 

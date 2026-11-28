@@ -68,7 +68,8 @@
     "build": "tsdown && tsc -p tsconfig.build.json",
     "prepublishOnly": "npm run build",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "smoke:gui": "npm run build && node scripts/gui-smoke.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
@@ -84,6 +85,7 @@
     "@types/node": "^24.9.0",
     "@types/react": "^18.3.1",
     "lightningcss": "^1.33.0",
+    "playwright": "^1.65.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "tsdown": "^0.22.14",
