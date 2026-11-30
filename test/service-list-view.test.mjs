@@ -114,3 +114,29 @@ test('投影：非回环 url 被清成 null', () => {
   }))
   assert.equal(model.rows[0].url, null)
 })
+
+// ---------- M3：本会话服务选择（composer pill） ----------
+test('selectSessionServices：只保留 conversation-confirmed，坏行丢弃', async () => {
+  const { selectSessionServices } = await import('../lib/client/service-list-view.js')
+  const rows = selectSessionServices([
+    { id: 'a', name: 'vite', ownership: 'conversation-confirmed', protected: false, listeners: [{ port: 5173 }, { port: 5174 }] },
+    { id: 'b', name: 'other', ownership: 'workspace-inferred', protected: false, listeners: [{ port: 3000 }] },
+    null, 1, {}, { id: '' },
+    { id: 'c', name: '', ownership: 'conversation-confirmed', protected: true, listeners: 'x' },
+  ])
+  assert.deepEqual(rows.map((r) => r.id), ['a', 'c'])
+  assert.equal(rows[0].ports, '5173, 5174')
+  assert.equal(rows[1].name, 'c', '缺 name 时回退 id')
+  assert.equal(rows[1].ports, '', 'listeners 非数组 → 空端口')
+})
+
+test('summarizeSessionServices：计数 + 端口去重（≤4）+ 无会话服务时为 0', async () => {
+  const { summarizeSessionServices } = await import('../lib/client/service-list-view.js')
+  assert.deepEqual(summarizeSessionServices([]), { count: 0, ports: '' })
+  const model = summarizeSessionServices([
+    { id: 'a', name: 'a', ownership: 'conversation-confirmed', protected: false, ports: '5173, 5174' },
+    { id: 'b', name: 'b', ownership: 'conversation-confirmed', protected: false, ports: '5174, 3000, 4000, 5000' },
+  ])
+  assert.equal(model.count, 2)
+  assert.equal(model.ports, ':5173 :5174 :3000 :4000', '去重且最多 4 个')
+})

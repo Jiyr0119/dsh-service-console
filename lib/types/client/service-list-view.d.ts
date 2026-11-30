@@ -8,10 +8,19 @@
  */
 import type { Ownership } from '../host/types';
 import type { ConsoleKey } from './dictionaries';
+import type { TagTone } from '@deepseek-ai/dsh-client-ui-primitives';
 /** 卡片最多展示多少行（meta 由宿主限长，这里再兜一次，防止回放旧数据） */
 export declare const MAX_CARD_ROWS = 20;
 /** 归属 → 主题色（两处 UI 共用，避免各写一份） */
 export declare const OWNERSHIP_COLOR: Record<Ownership, string>;
+/**
+ * 归属徽标的 tone：统一 `neutral`。
+ *
+ * 平台 Tag 的语义色（success/warning/danger）在浅色主题下实测对比度不足
+ * （success 2.09:1 / warning 1.96:1 / danger 3.80:1，均低于 AA 4.5:1），
+ * 而 `neutral` 为 5.36:1。归属的细粒度语义由前面的彩色圆点承担（装饰性）。
+ */
+export declare const OWNERSHIP_TONE: Record<Ownership, TagTone>;
 /** 归属 → 词典键 */
 export declare const OWNERSHIP_KEY: Record<Ownership, ConsoleKey>;
 /** API 字符串 → 归属级别（未知值降级 unknown，不炸 UI） */
@@ -55,3 +64,29 @@ export declare function projectServiceListMeta(meta: unknown): ServiceListViewMo
 export declare function serviceListPorts(model: ServiceListViewModel): string;
 /** 行是否可执行生命周期操作（与面板同一判定：受保护目标只读） */
 export declare function canControlService(row: ServiceListRow): boolean;
+/** 扫描接口返回的服务行（只取 pill 需要的字段） */
+export interface ScanServiceLike {
+    id: string;
+    name: string;
+    ownership: Ownership;
+    protected: boolean;
+    ports: string;
+}
+export interface SessionPillModel {
+    /** 本会话名下的服务数 */
+    count: number;
+    /** 去重后的端口片段（`:3000 :5173`，最多 4 个） */
+    ports: string;
+}
+/**
+ * 从一次扫描快照里挑出「属于本会话」的服务。
+ * 归属判定在宿主完成（scan 带 sessionId 时按台账 sessionKey 收窄），
+ * 这里只做防御式读取：坏行丢弃，未知归属不计数。
+ * @param services 扫描接口的 `data.services`（不可信：可能缺失/坏形状）
+ */
+export declare function selectSessionServices(services: unknown): ScanServiceLike[];
+/**
+ * 本会话服务摘要；`count === 0` 时 pill 不渲染。
+ * @param services `selectSessionServices` 的结果
+ */
+export declare function summarizeSessionServices(services: readonly ScanServiceLike[]): SessionPillModel;

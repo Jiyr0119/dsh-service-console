@@ -20,6 +20,9 @@ export declare const ZH_DICT: {
     'card.summary': string;
     'card.more': string;
     'card.confirm': string;
+    'svc.restartable': string;
+    'dock.pill': string;
+    'dock.open': string;
     'svc.ports': string;
     'svc.pid': string;
     'svc.command': string;
@@ -42,6 +45,7 @@ export declare const ZH_DICT: {
     'own.other': string;
     'own.unknown': string;
     'own.protected': string;
+    'scope.filter': string;
     'scope.conversation': string;
     'scope.workspace': string;
     'scope.machine': string;
@@ -101,6 +105,9 @@ export declare const EN_DICT: {
     'card.summary': string;
     'card.more': string;
     'card.confirm': string;
+    'svc.restartable': string;
+    'dock.pill': string;
+    'dock.open': string;
     'svc.ports': string;
     'svc.pid': string;
     'svc.command': string;
@@ -123,6 +130,7 @@ export declare const EN_DICT: {
     'own.other': string;
     'own.unknown': string;
     'own.protected': string;
+    'scope.filter': string;
     'scope.conversation': string;
     'scope.workspace': string;
     'scope.machine': string;

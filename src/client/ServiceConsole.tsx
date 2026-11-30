@@ -12,12 +12,13 @@
  * API：fetch 直连 webServer JSON 路由（不走 host.call / LLM）。
  */
 import * as React from 'react'
-import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, SegmentedControl, StateDot, Switch, Tag, Toast }
+  from '@deepseek-ai/dsh-client-ui-primitives'
 import styles from './service-console.module.css'
 import type { ConsoleKey } from './dictionaries'
 import type { Translate } from './i18n'
 import { api, type Envelope } from './api'
-import { OWNERSHIP_COLOR, OWNERSHIP_KEY, ownershipLevel } from './service-list-view'
+import { OWNERSHIP_COLOR, OWNERSHIP_KEY, OWNERSHIP_TONE, ownershipLevel } from './service-list-view'
 
 /** rc.5 框架注入的 namespace 翻译函数（注册项声明 `locale:` 后出现在 props 上） */
 export type ConsoleT = Translate
@@ -57,6 +58,8 @@ interface ConfigData {
   showUnknown: boolean
   forceKill: boolean
 }
+const SCOPE_VALUES = ['conversation', 'workspace', 'machine'] as const
+
 const SCOPE_KEY: Record<ServiceScope, ConsoleKey> = {
   conversation: 'scope.conversation',
   workspace: 'scope.workspace',
@@ -166,18 +169,16 @@ export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: Cons
           <div className={styles.setLabel}>{tr('settings.showUnknown')}</div>
           <div className={styles.setCap}>{tr('settings.showUnknown.desc')}</div>
         </div>
-        <button type="button" role="switch" aria-checked={config.showUnknown}
-          className={styles.switch}
-          onClick={() => updateConfig({ showUnknown: !config.showUnknown })} />
+        <Switch checked={config.showUnknown} label={tr('settings.showUnknown')}
+          onChange={(next) => updateConfig({ showUnknown: next })} />
       </div>
       <div className={styles.setRow}>
         <div className={styles.setInfo}>
           <div className={styles.setLabel}>{tr('settings.forceKill')}</div>
           <div className={styles.setCap}>{tr('settings.forceKill.desc')}</div>
         </div>
-        <button type="button" role="switch" aria-checked={config.forceKill}
-          className={styles.switch}
-          onClick={() => updateConfig({ forceKill: !config.forceKill })} />
+        <Switch checked={config.forceKill} label={tr('settings.forceKill')}
+          onChange={(next) => updateConfig({ forceKill: next })} />
       </div>
       <div className={styles.setFooter}>
         <button type="button" className={styles.prevBtn}
@@ -215,6 +216,9 @@ export interface ConsoleTabProps {
 
 export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): React.ReactElement {
   const tr = t
+  // 每个 tab 实例一份 id 基座：同一会话可能在两个 pane 里各有一个控制台
+  // （dock split / float），常量 id 会重复并让 aria-* 指错面板。
+  const idBase = React.useId()
   const [query, setQuery] = React.useState('')
   const [view, setView] = React.useState<{ phase: string; at: string | null; data: ScanData | null; err: string | null }>({
     phase: 'idle', at: null, data: null, err: null,
@@ -234,6 +238,12 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
   // 并发 action 去重（T1-10）：操作在途时忽略新的确认/触发
   const [pending, setPending] = React.useState(false)
   const timeoutRef = React.useRef<(() => void) | null>(null)
+  // 确认/取消后把焦点还给该行的「详情」按钮（触发按钮在确认行出现时不会卸载）
+  const focusAfter = (rowId: string): void => {
+    requestAnimationFrame(() => {
+      document.getElementById(`${idBase}-detail-btn-${rowId}`)?.focus()
+    })
+  }
 
   // 定时器清理
   React.useEffect(() => () => { timeoutRef.current?.() }, [])
@@ -245,7 +255,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         const c = res?.data?.config ?? null
         if (!c) return
         setConfig(c)
-        if (!scopeTouched.current) setScope(c.defaultScope)
+        if (!scopeTouched.current) setScope(SCOPE_VALUES.includes(c.defaultScope) ? c.defaultScope : 'workspace')
       })
       .catch(() => {})
   }, [])
@@ -282,6 +292,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
     if (pending) return
     setPending(true)
     setConfirming(null)
+    focusAfter(svc.id)
     api<Envelope<{ result?: string }>>('services/' + action, { serviceId: svc.id })
       .then((res) => {
         let ok: boolean
@@ -334,21 +345,19 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         <Toast key={toast.seq} text={toast.text} tone={toast.tone} onDone={() => setToast(null)} />
       ) : null}
       <div className={styles.toolbar}>
-        <div className={styles.segGroup} role="group" aria-label={tr('settings.defaultScope')}>
-          {(['conversation', 'workspace', 'machine'] as const).map((s) => (
-            <button key={s} type="button"
-              className={styles.segBtn + (scope === s ? ' ' + styles.segBtnOn : '')}
-              aria-pressed={scope === s}
-              onClick={() => { scopeTouched.current = true; setScope(s) }}>
-              {tr(SCOPE_KEY[s])}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          id={idBase + '-scope'}
+          label={tr('scope.filter')}
+          value={scope}
+          options={SCOPE_VALUES.map((s) => ({ value: s, label: tr(SCOPE_KEY[s]) }))}
+          onChange={(next) => { scopeTouched.current = true; setScope(next) }}
+        />
         <ButtonRefresh t={tr} onClick={scan} />
       </div>
       <div className={styles.filterRow}>
-        <input className={styles.filter} type="text" value={query}
-          placeholder={tr('search.ph')} onChange={(e) => setQuery(e.target.value)} />
+        <Input className={styles.filter} type="text" value={query}
+          aria-label={tr('search.ph')} placeholder={tr('search.ph')}
+          onChange={(e) => setQuery(e.target.value)} />
         {query !== '' ? (
           <button type="button" className={styles.filterClear} onClick={() => setQuery('')}
             title={tr('action.cancel')} aria-label={tr('action.cancel')}>
@@ -357,17 +366,21 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         ) : null}
       </div>
       <div className={styles.hintLine}>
-        <span className={styles.liveDot} />
+        <StateDot state={view.phase === 'error' || view.phase === 'timeout' ? 'error' : view.phase === 'scanning' ? 'ongoing' : 'done'} />
         <span className={scope === 'machine' ? styles.hintWarn : undefined}>
           {scope === 'machine' ? '⚠ ' + tr('scope.machineWarn') : tr('panel.subtitle')}
         </span>
       </div>
-      <div className={styles.scroll}>
+      <div id={idBase + '-scope-' + scope + '-panel'} role="tabpanel"
+        aria-labelledby={idBase + '-scope-' + scope} className={styles.scroll}
+        aria-busy={view.phase === 'scanning'}>
+        <div role="status" aria-live="polite">
         {view.phase === 'scanning' ? (
           <div className={styles.note}><span className={styles.spin} />{tr('status.scanning')}</div>
         ) : view.phase === 'error' || view.phase === 'timeout' ? (
           <div className={styles.noteErr}>{tr('status.error')}: {view.err}</div>
         ) : null}
+        </div>
         {(view.data?.partialWarnings ?? []).map((w, i) => (
           <div key={`w${i}`} className={styles.noteWarn}>⚠ {w}</div>
         ))}
@@ -386,11 +399,11 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
             return (
               <div key={svc.id} className={styles.row} data-dsh-sc="row" data-dsh-sc-ownership={level} data-dsh-sc-ports={ports}>
                 <div className={styles.rowMain}>
-                  <span className={styles.rowDot} style={{ color: badgeColor }}>●</span>
+                  <span className={styles.rowDot} style={{ color: badgeColor }} aria-hidden="true">●</span>
                   <span className={styles.rowName}>{svc.name}</span>
                   <span className={styles.rowMeta}>:{ports} · pid {svc.pid}</span>
-                  <span className={styles.badge} style={{ color: badgeColor }}>{tr(badgeKey)}</span>
-                  {svc.restartable ? <span className={styles.badge} style={{ color: 'var(--dsw-alias-state-success-primary, #4ade80)' }}>↻</span> : null}
+                  <Tag tone={OWNERSHIP_TONE[level]}>{tr(badgeKey)}</Tag>
+                  {svc.restartable ? <Tag tone="success">{tr('svc.restartable')}</Tag> : null}
                   {url ? (
                     <a className={styles.rowAct} href={url} target="_blank" rel="noreferrer"
                       title={url} onClick={(e) => e.stopPropagation()}>
@@ -400,17 +413,23 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
                   <span className={styles.spacer} />
                   {canControl ? (
                     <button type="button" className={styles.rowBtn}
+                      aria-label={tr('action.stop') + ' ' + svc.name}
                       onClick={(e) => { e.stopPropagation(); runAction(svc, 'stop') }}>
                       {isConfirming && confirming!.action === 'stop' ? tr('confirm.stop') : tr('action.stop')}
                     </button>
                   ) : null}
                   {svc.restartable && canControl ? (
                     <button type="button" className={styles.rowBtn}
+                      aria-label={tr('action.restart') + ' ' + svc.name}
                       onClick={(e) => { e.stopPropagation(); runAction(svc, 'restart') }}>
                       {isConfirming && confirming!.action === 'restart' ? tr('confirm.restart') : tr('action.restart')}
                     </button>
                   ) : null}
                   <button type="button" className={styles.rowBtn}
+                    id={idBase + '-detail-btn-' + svc.id}
+                    aria-expanded={expanded === svc.id}
+                    aria-controls={idBase + '-detail-' + svc.id}
+                    aria-label={tr('action.detail') + ' ' + svc.name}
                     onClick={(e) => { e.stopPropagation(); setExpanded(expanded === svc.id ? null : svc.id) }}>
                     {expanded === svc.id ? '▾' : tr('action.detail')}
                   </button>
@@ -426,20 +445,20 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
                   </div>
                 ) : null}
                 {isConfirming ? (
-                  <div className={styles.confirmRow}>
+                  <div className={styles.confirmRow} role="group" aria-label={tr('confirm.txt', { name: svc.name, pid: String(svc.pid), action: confirming!.action === 'stop' ? tr('action.stop') : tr('action.restart') })}>
                     <span className={styles.confirmTxt}>
                       {tr('confirm.txt', { name: svc.name, pid: String(svc.pid), action: confirming!.action === 'stop' ? tr('action.stop') : tr('action.restart') })}
                     </span>
-                    <button type="button" className={styles.confirmOk} disabled={pending}
+                    <Button variant="primary" size="sm" disabled={pending}
                       onClick={() => confirmAction(svc, confirming!.action)}>
                       {pending ? tr('action.pending') : tr('action.confirm')}
-                    </button>
-                    <button type="button" className={styles.confirmCancel}
-                      onClick={() => setConfirming(null)}>{tr('action.cancel')}</button>
+                    </Button>
+                    <Button variant="outline" size="sm"
+                      onClick={() => { setConfirming(null); focusAfter(svc.id) }}>{tr('action.cancel')}</Button>
                   </div>
                 ) : null}
-                {expanded === svc.id ? (
-                  <div className={styles.detailBox} role="region" aria-label={tr('detail.title')}>
+                <div className={styles.detailBox} id={idBase + '-detail-' + svc.id} role="region"
+                  aria-label={tr('detail.title')} hidden={expanded !== svc.id}>
                     <div className={styles.detailHead}>
                       <span>{tr('detail.title')}</span>
                       <span className={styles.detailAccent}>{tr('detail.serviceRecord')}</span>
@@ -455,14 +474,17 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
                       {svc.ownershipEvidence.length
                         ? svc.ownershipEvidence.map((ev, i) => <div key={i} className={styles.evidenceItem}><span className={styles.evidenceArrow}>↳</span>{ev}</div>)
                         : <div className={styles.rowSub}>—</div>}
-                    </div>
                   </div>
-                ) : null}
+                </div>
               </div>
             )
           })
         )}
       </div>
+      {SCOPE_VALUES.filter((s) => s !== scope).map((s) => (
+        <div key={s} id={idBase + '-scope-' + s + '-panel'} role="tabpanel"
+          aria-labelledby={idBase + '-scope-' + s} hidden />
+      ))}
     </div>
   )
 }

@@ -2,6 +2,32 @@
 
 ## Unreleased（0.9.0 开发中）
 
+### 体验（M3 · composer 常驻 pill）
+
+- 注册 `conversation.composer.dock`（会话作用域 list）：**只有本会话有归属服务时**才出现一枚紧凑 pill（`2 个会话服务 · :5173 :3000`），点击打开控制台 tab。无归属时渲染 `null`，不占位、不抢焦点。
+- 数据与面板同源（`/dsh-sc/api/services/scan` 带 `sessionId`，宿主按台账 `sessionKey` 收窄归属）；选择与摘要走纯函数（`selectSessionServices` / `summarizeSessionServices`，单测覆盖坏行、去重、上限）。
+- 轮询**慢且可停**：30 s 一次（宿主一次扫描是 4 条同步 shell 调用）、页面隐藏时跳过、回到前台立即补扫、在途请求去重、卸载即清；会话切换先清空避免短暂显示上一个会话的计数。
+
+### 一致性（M4 · 采用平台 primitives）
+
+- `SegmentedControl` 替换手写范围分段：真实 `tablist` 语义、方向键/Home/End 漫游、roving tabindex；活动面板带 `role="tabpanel"` 与 `aria-labelledby`，其余范围用隐藏占位面板保证 `aria-controls` 不悬空；id 基座改用 `useId()`（同一会话可能在两个 pane 里各有一个控制台）。
+- `Input` 替换搜索框、`Switch` 替换两处设置开关（自带 `role="switch"` 与必需的可访问名）、`Tag` 替换手写归属徽标、`StateDot` 替换提示点与 pill 圆点、`Pill` 替换 composer 胶囊、`Button` 替换确认/取消按钮（平台 token 的对比度与焦点环）。
+- **归属徽标统一 `Tag tone="neutral"`**：平台语义色在浅色主题实测不达 AA（success 2.09:1 / warning 1.96:1 / danger 3.80:1，neutral 为 5.36:1）；归属的细粒度语义由前面的彩色圆点（装饰性）承担。
+- 删除两处 CSS 模块里的死类（`segGroup/segBtn/segBtnOn/switch/badge/liveDot/dockPillDot` 等），类名引用与定义已对齐（0 未定义 / 0 未使用）。
+
+### 无障碍（M5 · WCAG 2.2 AA 收口）
+
+- 搜索框补可访问名；扫描状态改为 `role="status" aria-live="polite"`（`aria-busy` 移到面板容器，避免静音 live region）；详情展开按钮补 `aria-expanded`/`aria-controls` 且详情区**常驻**（`hidden` 控制显隐，`aria-controls` 不再悬空）；确认行补 `role="group"` 与可读标签。
+- **对比度**：说明/状态文字从 `label-caption`（实测 2.13:1）改为 `label-secondary`，语义色降为左侧 2px 色条（非文本），因此不再依赖低对比度的彩色正文；`.setInput` 去掉 `outline:none` 并补可见焦点环；新增全局 `prefers-reduced-motion` 收口。
+- **焦点**：确认/取消后焦点回到该行「详情」按钮（原来会掉到 `<body>`）；pill 去掉与可见文字不一致的 `aria-label`（2.5.3 Label in Name），改用文字本身为名称。
+- 行内「停止/重启/打开」补**含服务名**的可访问名（一排「停止」对读屏无意义）；装饰性圆点 `aria-hidden`；pill 有 `aria-label`。
+- GUI 门禁新增断言：范围分段控件必须暴露 `tablist` + 3 个 `tab` + 恰好一个 `aria-selected` + 一个可见 `tabpanel`（现 9/9）。
+
+### 验证与已知缺口
+
+- typecheck 0 错、build 0 错、单测 **63/63**、GUI 门禁 **9/9**（连跑两次；新增 tablist/tabpanel 语义断言）。
+- **仍未真机验证**：pill 的出现/计数（隔离 home 没有台账，本会话归属不会成立）与 M2 卡片的渲染；证据为纯函数单测 + 编译期类型 + bundle 内注册存在。这两个面在路线图里明确标注为「运行时待验证」。
+
 ### 功能（M2 · `service_list` 聊天卡片）
 
 - **工具调用变成可操作卡片**：注册 `tool.call.toolview`（key = wire 工具名 `service_list`），用平台 `DisclosureRow` + `useDisclosure` 渲染可折叠卡片：服务名、端口、归属徽标、受保护汇总、可点 localhost URL、行内「停止 / 重启」（与面板同一语义：受保护只读、**重启要求 `restartable`**、二次确认、在途去重、错误码本地化）、以及「打开控制台」（走 M1 的公开集成点）。

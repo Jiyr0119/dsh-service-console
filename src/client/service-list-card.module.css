@@ -10,7 +10,7 @@
   font: 12.5px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
-.summary { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11.5px; }
+.summary { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 12px; }
 
 .spacer { flex: 1; }
 .openConsole {
@@ -30,7 +30,6 @@
 .dot { font-size: 8px; line-height: 1; flex: none; }
 .name { font-weight: 600; word-break: break-word; }
 .meta { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11px; font-variant-numeric: tabular-nums; }
-.badge { border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; font-size: 10px; font-weight: 500; white-space: nowrap; }
 .link { font-size: 11px; color: var(--dsw-alias-state-business-primary, #4176e6); text-decoration: none; }
 .link:hover { text-decoration: underline; }
 .action {
@@ -41,28 +40,20 @@
 }
 .action:hover { color: var(--dsw-alias-label-primary, #e8e8e8); background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.12)); }
 .empty { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11.5px; padding: 4px 0; }
-.more { color: var(--dsw-alias-label-caption, #8a8a8a); font-size: 10.5px; padding-top: 4px; }
+.more { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11px; padding-top: 4px; }
 .text {
   margin: 4px 0 0; white-space: pre-wrap; word-break: break-word;
   color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-.okText { color: var(--dsw-alias-state-success-primary, #4ade80); font-size: 11px; margin-top: 4px; }
-.error { color: var(--dsw-alias-state-error-primary, #f87171); font-size: 11px; margin-top: 4px; }
+.okText { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11.5px; margin-top: 4px; border-left: 2px solid var(--dsw-alias-state-success-primary, #4ade80); padding-left: 6px; }
+.error { color: var(--dsw-alias-label-secondary, #9a9a9a); font-size: 11.5px; margin-top: 4px; border-left: 2px solid var(--dsw-alias-state-error-primary, #f87171); padding-left: 6px; }
 
 @media (prefers-reduced-motion: reduce) { .card { transition: none } }
 
 /* 卡片头部右侧：受保护汇总徽标 + 打开控制台 */
 .accessory { display: inline-flex; align-items: center; gap: 8px; }
 /* 二次确认的主操作（与面板同一危险色） */
-.confirmOk {
-  flex: none; height: 22px; padding: 0 8px; border-radius: 6px;
-  border: none; background: var(--dsw-alias-state-error-primary, #e5484d);
-  color: #fff; font: inherit; font-size: 11px; font-weight: 500; cursor: pointer;
-}
-.confirmOk:hover { opacity: .88; }
-.confirmOk:disabled { opacity: .55; cursor: default; }
-.confirmOk:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6); outline-offset: 1px; }
 
 /* 二次确认行（与面板同构：确认文案 + 主操作 + 取消） */
 .confirmRow {

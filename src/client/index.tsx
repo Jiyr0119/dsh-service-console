@@ -30,6 +30,7 @@ import {
   bindTimer,
 } from './ServiceConsole'
 import { ServiceListCard } from './ServiceListCard'
+import { ServiceDockPill, bindDockTimer } from './ServiceDockPill'
 import { attachLocale, type Translate } from './i18n'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
 
@@ -127,6 +128,7 @@ export default {
   inject: ['slots', 'timer', 'locale', 'sidebarRight', 'sidebarRightTabs'],
   apply(ctx: ClientContext) {
     bindTimer(ctx.timer)
+    bindDockTimer(ctx.timer as unknown as { interval(callback: () => void, delay: number): () => void })
 
     // ---------- i18n：词典注册（桌面 locale 晚到 / 双装载安全） ----------
     // 组件文案由 rc.5 框架合成的 `t` seat 提供（下面每个注册项声明 `locale: NS`），
@@ -154,7 +156,9 @@ export default {
       const open = (): void => {
         try {
           if (ctx.sidebarRight.mounted.getSnapshot() === undefined) return
-          if (openTab() !== undefined) return
+          // 页面类型按 (kind, contentId) 在 pane 内去重：已存在时 openTab 会展开并 reveal
+          // 既有 tab（不新建）。因此这里不能再提前 return——否则 pill 点击在 tab 已存在时
+          // 变成死点击（评审 M1）。
           ctx.sidebarRight.openTab(TAB_KIND)
         } catch (error) {
           console.warn('[dsh-service-console] open failed:', String(error))
@@ -290,6 +294,25 @@ export default {
         ),
       ),
       'service-console: service_list card',
+    )
+
+    // ---------- composer 常驻 pill（conversation.composer.dock，仅本会话有归属服务时出现） ----------
+    ctx.effect(
+      () => registerSafely('dock pill', () =>
+        ctx.slots.inject('conversation.composer.dock', () =>
+          ctx.slots.register(
+            {
+              name: 'conversation.composer.dock',
+              id: 'dsh-service-console',
+              order: 40,
+              locale: NS,
+              inject: (sessionId) => ({ sessionId: String(sessionId) }),
+            },
+            ServiceDockPill,
+          ),
+        ),
+      ),
+      'service-console: dock pill',
     )
 
     // ---------- 设置页导航图标（rc.5 settings.section.icon：按 section id 对齐） ----------

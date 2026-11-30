@@ -31,6 +31,9 @@ export const ZH_DICT = {
   'card.summary': '{count}/{total} 项服务',
   'card.more': '还有 {n} 项…',
   'card.confirm': '确认对 {name} 执行{action}？',
+  'svc.restartable': '可重启',
+  'dock.pill': '{n} 个会话服务',
+  'dock.open': '打开服务控制台',
   'svc.ports': '端口',
   'svc.pid': 'pid',
   'svc.command': '命令',
@@ -63,6 +66,7 @@ export const ZH_DICT = {
   'own.protected': '受保护',
 
   // 范围（FR-05）
+  'scope.filter': '服务范围',
   'scope.conversation': '本次对话',
   'scope.workspace': '当前工作区',
   'scope.machine': '本机',
@@ -145,6 +149,9 @@ export const EN_DICT = {
   'card.summary': '{count}/{total} services',
   'card.more': '{n} more…',
   'card.confirm': 'Run {action} on {name}?',
+  'svc.restartable': 'restartable',
+  'dock.pill': '{n} dev service(s)',
+  'dock.open': 'Open the service console',
   'svc.ports': 'Ports',
   'svc.pid': 'pid',
   'svc.command': 'Command',
@@ -177,6 +184,7 @@ export const EN_DICT = {
   'own.protected': 'Protected',
 
   // 范围（FR-05）
+  'scope.filter': 'Service scope',
   'scope.conversation': 'This chat',
   'scope.workspace': 'Workspace',
   'scope.machine': 'This machine',

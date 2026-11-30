@@ -11,7 +11,7 @@
  * - 卡片是一次调用的**快照**，不轮询；折叠状态由平台的 `useDisclosure` 拥有。
  */
 import * as React from 'react'
-import { DisclosureRow, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, DisclosureRow, Tag, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { api, type Envelope } from './api'
@@ -20,6 +20,7 @@ import type { ConsoleT } from './ServiceConsole'
 import {
   OWNERSHIP_COLOR,
   OWNERSHIP_KEY,
+  OWNERSHIP_TONE,
   canControlService,
   projectServiceListMeta,
   serviceListPorts,
@@ -153,11 +154,7 @@ export function ServiceListCard(props: ServiceListCardProps): React.ReactElement
         collapsedContent={ports === '' ? null : <span className={css.summary}>{ports}</span>}
         headerAccessory={(
           <span className={css.accessory}>
-            {protectedCount > 0 ? (
-              <span className={css.badge} style={{ color: OWNERSHIP_COLOR.protected }}>
-                {t('own.protected')}
-              </span>
-            ) : null}
+            {protectedCount > 0 ? <Tag tone="danger">{t('own.protected')}</Tag> : null}
             <button type="button" className={css.openConsole}
               onClick={() => { window.dispatchEvent(new Event('dsh-service-console:open')) }}>
               {t('entry.tip')}
@@ -175,24 +172,27 @@ export function ServiceListCard(props: ServiceListCardProps): React.ReactElement
             <div key={row.id} className={css.row} data-dsh-sc="card-row"
               data-dsh-sc-ownership={row.ownership} data-dsh-sc-ports={row.ports}>
               <div className={css.rowMain}>
-                <span className={css.dot} style={{ color }}>●</span>
+                <span className={css.dot} style={{ color }} aria-hidden="true">●</span>
                 <span className={css.name}>{row.name}</span>
                 {row.ports === '' ? null : <span className={css.meta}>:{row.ports}</span>}
-                <span className={css.badge} style={{ color }}>{t(OWNERSHIP_KEY[row.ownership])}</span>
+                <Tag tone={OWNERSHIP_TONE[row.ownership]}>{t(OWNERSHIP_KEY[row.ownership])}</Tag>
                 {row.url === null ? null : (
-                  <a className={css.link} href={row.url} target="_blank" rel="noreferrer" title={row.url}>
+                  <a className={css.link} href={row.url} target="_blank" rel="noreferrer"
+                  aria-label={t('action.open') + ' ' + row.name} title={row.url}>
                     {t('action.open')}
                   </a>
                 )}
                 <span className={css.spacer} />
                 {controllable ? (
                   <button type="button" className={css.action} disabled={pending}
+                    aria-label={t('action.stop') + ' ' + row.name}
                     onClick={() => { setConfirming({ id: row.id, action: 'stop' }); setOpResult(null) }}>
                     {isConfirming && confirming.action === 'stop' ? t('confirm.stop') : t('action.stop')}
                   </button>
                 ) : null}
                 {controllable && row.restartable ? (
                   <button type="button" className={css.action} disabled={pending}
+                    aria-label={t('action.restart') + ' ' + row.name}
                     onClick={() => { setConfirming({ id: row.id, action: 'restart' }); setOpResult(null) }}>
                     {isConfirming && confirming.action === 'restart' ? t('confirm.restart') : t('action.restart')}
                   </button>
@@ -206,13 +206,13 @@ export function ServiceListCard(props: ServiceListCardProps): React.ReactElement
                       action: confirming.action === 'stop' ? t('action.stop') : t('action.restart'),
                     })}
                   </span>
-                  <button type="button" className={css.confirmOk} disabled={pending}
+                  <Button variant="primary" size="sm" disabled={pending}
                     onClick={() => confirmAction(row, confirming.action)}>
                     {pending ? t('action.pending') : t('action.confirm')}
-                  </button>
-                  <button type="button" className={css.action} onClick={() => setConfirming(null)}>
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
                     {t('action.cancel')}
-                  </button>
+                  </Button>
                 </div>
               ) : null}
               {result === null ? null : (

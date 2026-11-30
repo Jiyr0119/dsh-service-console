@@ -286,6 +286,23 @@ async function main() {
       throw e
     }
 
+    // 4b) M4：范围分段控件是平台 SegmentedControl（tablist 语义 + roving tabindex）
+    try {
+      const tablist = page.locator('[data-dsh-sc="panel"] [role="tablist"]').first()
+      await tablist.waitFor({ state: 'visible', timeout: 10_000 })
+      const tabs = await tablist.locator('[role="tab"]').count()
+      const selected = await tablist.locator('[role="tab"][aria-selected="true"]').count()
+      assert(tabs === 3, `expected 3 scope tabs, got ${tabs}`)
+      assert(selected === 1, `expected exactly one selected scope tab, got ${selected}`)
+      const panelRole = await page.locator('[data-dsh-sc="panel"] [role="tabpanel"]:not([hidden])').count()
+      assert(panelRole === 1, `expected one visible tabpanel, got ${panelRole}`)
+      pass('范围分段控件具备 tablist/tabpanel 语义', `tabs=${tabs}`)
+    } catch (e) {
+      await page.screenshot({ path: join(ARTIFACTS, 'a11y-failed.png') })
+      fail('范围分段控件具备 tablist/tabpanel 语义', e.message)
+      throw e
+    }
+
     // 5) 标签标题芯片：必须由 title seat（ServiceConsoleTitle）渲染出 data-dsh-sc-title。
     //    仅凭「文案相同」无法证明注册生效——记录标题与 seat 标题是同一个字符串，所以必须断言属性。
     try {
