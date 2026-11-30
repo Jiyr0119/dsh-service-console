@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+  <!-- Service Console — text-free feature illustration (readable in light and dark themes). -->
+  <g stroke="#8E939B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- chat column -->
+    <rect x="24" y="24" width="356" height="252" rx="14" />
+    <rect x="48" y="52" width="180" height="30" rx="10" />
+    <rect x="236" y="96" width="120" height="26" rx="10" />
+    <rect x="48" y="140" width="150" height="26" rx="10" />
+    <!-- chat card from service_list -->
+    <rect x="48" y="182" width="308" height="46" rx="10" />
+    <path d="M62 195h10M62 202h10M62 209h10" />
+    <path d="M84 200h96M84 209h64" />
+    <rect x="286" y="193" width="58" height="16" rx="8" stroke="#2E8B57" />
+    <!-- composer + pill -->
+    <rect x="48" y="240" width="308" height="30" rx="12" />
+  </g>
+
+  <!-- composer pill: green dot + label dashes + port dashes -->
+  <rect x="150" y="222" width="112" height="18" rx="9" stroke="#2E8B57" stroke-width="1.4" />
+  <circle cx="161" cy="231" r="3" fill="#2E8B57" />
+  <g stroke="#8E939B" stroke-width="1.4" stroke-linecap="round">
+    <path d="M171 231h34" />
+    <path d="M211 231h14" stroke="#B8860B" />
+  </g>
+
+  <!-- right Sidebar panel -->
+  <g stroke="#8E939B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="396" y="24" width="220" height="252" rx="14" />
+    <!-- tab chip -->
+    <rect x="412" y="36" width="112" height="20" rx="6" stroke="#4C8DFF" />
+    <path d="M424 46h60" stroke="#4C8DFF" />
+    <!-- segmented control -->
+    <rect x="412" y="68" width="188" height="24" rx="12" />
+    <rect x="416" y="72" width="58" height="16" rx="8" fill="#4C8DFF" stroke="none" />
+    <path d="M486 80h24M520 80h24M548 80h20" />
+    <!-- search -->
+    <rect x="412" y="104" width="188" height="22" rx="11" />
+    <circle cx="426" cy="115" r="4" />
+    <path d="M436 115h64" />
+    <!-- service rows -->
+    <rect x="412" y="138" width="188" height="34" rx="8" />
+    <rect x="412" y="180" width="188" height="34" rx="8" />
+    <rect x="412" y="222" width="188" height="34" rx="8" />
+  </g>
+  <!-- ownership dots + labels + protected capsules -->
+  <circle cx="426" cy="155" r="4" fill="#2E8B57" />
+  <circle cx="426" cy="197" r="4" fill="#B8860B" />
+  <circle cx="426" cy="239" r="4" fill="#C0392B" />
+  <g stroke="#8E939B" stroke-width="1.4" stroke-linecap="round">
+    <path d="M438 152h46M438 160h28" />
+    <path d="M438 194h52M438 202h30" />
+    <path d="M438 236h40M438 244h34" />
+  </g>
+  <g stroke="#C0392B" stroke-width="1.4">
+    <rect x="548" y="148" width="44" height="16" rx="8" />
+    <rect x="548" y="232" width="44" height="16" rx="8" />
+    <!-- lock glyph inside the protected capsule -->
+    <rect x="556" y="154" width="7" height="6" rx="1" />
+    <path d="M557.5 154v-2a2 2 0 0 1 4 0v2" stroke-linecap="round" />
+  </g>
+  <g stroke="#4C8DFF" stroke-width="1.4">
+    <rect x="548" y="190" width="44" height="16" rx="8" />
+    <path d="M556 198h9M563 194l4 4-4 4" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+</svg>

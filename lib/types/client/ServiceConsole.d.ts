@@ -26,6 +26,8 @@ interface ConfigData {
     gracefulTimeout: number;
     showUnknown: boolean;
     forceKill: boolean;
+    /** 宿主扫描预算（毫秒）：客户端可见超时与之一致 */
+    scanTimeoutMs: number;
 }
 export declare function ServiceConsoleEntry({ t, openConsole }: {
     t: ConsoleT;

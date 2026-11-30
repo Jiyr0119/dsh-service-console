@@ -57,6 +57,8 @@ interface ConfigData {
   gracefulTimeout: number
   showUnknown: boolean
   forceKill: boolean
+  /** 宿主扫描预算（毫秒）：客户端可见超时与之一致 */
+  scanTimeoutMs: number
 }
 const SCOPE_VALUES = ['conversation', 'workspace', 'machine'] as const
 
@@ -65,7 +67,7 @@ const SCOPE_KEY: Record<ServiceScope, ConsoleKey> = {
   workspace: 'scope.workspace',
   machine: 'scope.machine',
 }
-const DEFAULT_CONFIG_UI: ConfigData = { refreshInterval: 5000, defaultScope: 'workspace', gracefulTimeout: 3000, showUnknown: true, forceKill: false }
+const DEFAULT_CONFIG_UI: ConfigData = { refreshInterval: 5000, defaultScope: 'workspace', gracefulTimeout: 3000, showUnknown: true, forceKill: false, scanTimeoutMs: 8000 }
 
 // =====================================================================
 //  Header 入口按钮（点击由侧栏打开 tab；入口与 tab 共享同一份侧栏状态）
@@ -129,7 +131,7 @@ export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: Cons
       })
       .catch(() => {})
   }
-  if (!config) return <div className={styles.setPage} data-dsh-sc="settings"><div className={styles.note}>Loading…</div></div>
+  if (!config) return <div className={styles.setPage} data-dsh-sc="settings"><div className={styles.note}>{tr('status.loading')}</div></div>
   return (
     <div className={styles.setPage} data-dsh-sc="settings">
       <div className={styles.setSection}>{tr('settings.general')}</div>
@@ -265,9 +267,10 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
     const at = new Date().toLocaleTimeString()
     setView((v) => ({ phase: 'scanning', at, data: v.data, err: null }))
     timeoutRef.current?.()
+    const budget = config?.scanTimeoutMs ?? 8000
     timeoutRef.current = timerCtx?.timeout(() => {
       setView((v) => (v.phase === 'scanning' ? { phase: 'timeout', at, data: v.data, err: 'timeout' } : v))
-    }, 8000) ?? null
+    }, budget) ?? null
     api<Envelope<ScanData>>('services/scan', { sessionId })
       .then((res) => {
         timeoutRef.current?.()
@@ -281,7 +284,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         setView({ phase: 'done', at, data: res?.data ?? null, err: null })
       })
       .catch((e: Error) => { timeoutRef.current?.(); timeoutRef.current = null; setView({ phase: 'error', at, data: null, err: String(e?.message || e) }) })
-  }, [sessionId])
+  }, [sessionId, config?.scanTimeoutMs])
 
   React.useEffect(() => { if (visible && view.phase === 'idle') scan() }, [visible, scan, view.phase])
 
@@ -320,8 +323,9 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         scan()
       })
       .catch(() => {
-        setOpResult({ id: svc.id, ok: false, text: 'RPC error' })
-        showToast('RPC error')
+        const text = tr('status.rpcError')
+        setOpResult({ id: svc.id, ok: false, text })
+        showToast(text)
       })
       .finally(() => setPending(false))
   }

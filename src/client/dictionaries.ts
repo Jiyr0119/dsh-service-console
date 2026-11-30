@@ -25,6 +25,8 @@ export const ZH_DICT = {
   'status.done': '{n} 项服务',
   'status.lastScan': '最近扫描',
   'status.error': '扫描失败',
+  'status.loading': '加载中…',
+  'status.rpcError': '本地接口无响应',
 
   // 服务列表
   'svc.noSvc': '未发现服务',
@@ -147,6 +149,8 @@ export const EN_DICT = {
   'status.done': '{n} services',
   'status.lastScan': 'Last scan',
   'status.error': 'Scan failed',
+  'status.loading': 'Loading…',
+  'status.rpcError': 'Local API did not respond',
 
   // 服务列表
   'svc.noSvc': 'no services found',

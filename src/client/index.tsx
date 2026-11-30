@@ -33,6 +33,12 @@ import { ServiceListCard } from './ServiceListCard'
 import { ServiceDockPill, bindDockTimer } from './ServiceDockPill'
 import { attachLocale, type Translate } from './i18n'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
+import { JA_DICT } from './locales/ja'
+import { ES_DICT } from './locales/es'
+import { FR_DICT } from './locales/fr'
+import { DE_DICT } from './locales/de'
+import { RU_DICT } from './locales/ru'
+import { PT_DICT } from './locales/pt'
 
 /** 词典命名空间（与 LocaleNamespaceMap 合并、各注册项的 `locale:` 一致） */
 const NS = 'dsh-service-console'
@@ -133,7 +139,17 @@ export default {
     // ---------- i18n：词典注册（桌面 locale 晚到 / 双装载安全） ----------
     // 组件文案由 rc.5 框架合成的 `t` seat 提供（下面每个注册项声明 `locale: NS`），
     // 语言切换由渲染器按 locale revision 重渲染 outlet——不再需要模块级 bind 与订阅。
-    attachLocale(ctx, NS, { zh: ZH_DICT, en: EN_DICT }, (t) => {
+    // DSH 0.2.2-rc.5 内置 8 种语言；全部注册，缺语言时按 DSH 的 fallback 链回退英文
+    attachLocale(ctx, NS, {
+      zh: ZH_DICT,
+      en: EN_DICT,
+      ja: JA_DICT,
+      es: ES_DICT,
+      fr: FR_DICT,
+      de: DE_DICT,
+      ru: RU_DICT,
+      pt: PT_DICT,
+    }, (t) => {
       labelT = t
     })
 

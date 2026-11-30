@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.11.0 (2026-11-30)
+
+**0.11.0 = 生态一轮**：界面补齐 DSH 全部 **8 种语言**，Plugin Manager 详情页与图标终于能正确解析（修掉一个真实打包缺陷），并把使用/兼容/排障三份文档和分发材料补齐。
+
+### 国际化（M11 · 8 种语言）
+
+- 补齐 DSH 内置的全部 8 种语言：`zh en ja es fr de ru pt`（新增 `src/client/locales/{ja,es,fr,de,ru,pt}.ts`，每种语言 `satisfies Record<ConsoleKey, string>`，编译期保证键集齐全）。
+- `attachLocale` 一次注册 8 份词典；缺词条时按 DSH 的 fallback 链回退英文。
+- 新增单测：**8 语言键集必须完全一致**、**每个键的占位符（`{n}`/`{name}`/`{action}`/`{pid}`/`{count}`/`{total}`）必须一致**、不得有空值或直接回显键名。
+
+### 插件详情页（M12 · 单图详情 + 元数据修复）
+
+- **修复一个真实缺陷**：`package.json` 的 `exports` 之前缺少 `./locale/*.json` 与 `./icon`，Plugin Manager 解析不到显示元数据（标题/描述退回包名、图标退回默认插画）。已补齐，并加测试锁住。
+- 8 份 `locale/*.json` 全部带本地化 `meta.title` / `meta.description`；`meta.detail` 中文指向 `docs/DETAIL.zh.md`、其余语言指向英文 `docs/DETAIL.md`（rc.5 允许的回退方式）。详情文档严格只有一行图片；预览图 `docs/preview.svg` 按 rc.5 规范（640×300、自包含、无脚本/样式/文字、明暗主题可读），并把图形与 `icon.svg` 的对比度提到非文本 3:1 以上。
+- README 截图从过期的 0.2.0 GIF 换成 0.11.0 真实界面截图（右侧栏标签 + 归属徽标 + 受保护胶囊）。
+
+### 文档（M13）
+
+- 新增 `docs/user-guide.zh.md`（安装、三种入口、列表阅读、安全规则、设置、重启/fork 行为）、`docs/compatibility.zh.md`（DSH/Node/平台矩阵与降级边界）、`docs/troubleshooting.zh.md`（扫描失败三类错误、看不到服务、重启不可用、远程只读、配置覆盖语义）。
+- README 双语补文档入口与 8 语言说明。
+
+### 分发（M14）
+
+- `docs/awesome-submission.yml` 更新到 0.11.0 能力面（三种入口、8 语言、真实截图 URL）；`keywords` 按实际能力复核（新增 `dsh`、`service-console`、`i18n`，去掉未作为能力承诺的 `session-projection`）。
+
+### 验证
+
+- typecheck 0 错、build 0 错、单测 **94/94**、GUI 门禁 **9/9**。
+- 仍未真机验证：详情页在 Plugin Manager 里的实际渲染与明暗主题观感（按规范自检了路径、图片存在性与文档单图约束，但无浏览器控制权）。
+
 ## 0.10.0 (2026-11-30)
 
 **0.10.0 = 运行时一轮**：扫描变可取消、变快（3 条机器可读命令 + 缓存）、失败不再伪装成「没有服务」；配置走 rc.5 的 `Config` 契约；**会话台账迁到 session projection**——重启不再丢归属、fork 也能继承（这是 0.9.0 之前做不到的）。

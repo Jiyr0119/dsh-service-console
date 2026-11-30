@@ -24,7 +24,7 @@ Single-purpose plugin for the DeepSeek Harness web UI. When the model (or you) s
 - **Control** — graceful stop to the process group, restart with a safe saved launch command. Every action is confirmed twice and re-validated against the current snapshot.
 - **Safeguards** — PID-reuse / fingerprint checks before any signal; unknown and protected services are read-only; force-kill is off by default; no implicit auto-cleanup; command output is redacted.
 - **All local services** — every listening service on this machine is visible; ownership is shown as a safety signal rather than a hidden category filter.
-- **Search, config, i18n** — keyword filtering, graceful timeout / force-kill settings, auto-refresh interval, and Chinese/English labels following DSH's active locale through the platform `t` seat.
+- **Search, config, i18n** — keyword filtering, graceful timeout / force-kill settings, auto-refresh interval, and labels in all **8 DSH languages** (`zh en ja es fr de ru pt`) following the active locale through the platform `t` seat.
 - **Scanning** — opening the console fetches a snapshot; the refresh button rescans on demand, and an optional interval (off / 2 / 5 / 10 / 30 s) keeps the list live while the panel is open.
 - **DSH-native inspector** — an expanded service record card presents process identity, ports, command, working directory and ownership evidence in the Web UI's token-based visual language.
 - **Chat card + model tool** — a read-only `service_list` model tool with a bounded presentation payload, plus a settings page with its own navigation icon.
@@ -46,9 +46,9 @@ Requires DSH `>=0.2.2-rc.5 <0.3.0` (declared as `engines.dsh`) and Node.js `>=24
 
 ## UI preview
 
-![Service Console 0.2.0 — all local services and DSH-style inspector](./assets/service-console-0.2.0.gif)
+![Service Console 0.11.0 — right-Sidebar tab with ownership badges and the protected-process guard](./assets/service-console-0.11.0.png)
 
-The preview shows the complete local listening-service list and the expanded inspector card. The ownership badge remains visible as a safety signal, while the list itself is no longer split into conversation/workspace/machine categories.
+The preview shows the console as a right-Sidebar tab: the scope filter, search, and one collapsed row per service with its ownership badge and the protected-process capsule. Expand a row for the full inspector (process id, parent, start time, evidence).
 
 **[→ Interactive Demo](./demo/index.html)** — try the Service Console UI in your browser (no installation required).
 
@@ -58,6 +58,11 @@ The preview shows the complete local listening-service list and the expanded ins
 - Graceful termination first (SIGTERM to the process group); SIGKILL only when explicitly enabled and confirmed.
 - Sensitive tokens/passwords in command summaries are redacted.
 - This plugin is **not** a general process manager: system-critical, high-privilege, unknown and protected processes are read-only.
+
+## Docs
+
+- [User guide](docs/user-guide.zh.md) · [兼容矩阵](docs/compatibility.zh.md) · [故障排查](docs/troubleshooting.zh.md)
+- [Right-Sidebar tab / composer pill / chat card: the three entry points](docs/DETAIL.md)
 
 ## Development
 
@@ -74,9 +79,20 @@ npm test          # unit + integration tests (node --test)
 
 | File | Type | What it covers |
 | --- | --- | --- |
-| `test/process-inspector.test.mjs` | Unit | Platform output parsing (`parseLstart`, `parseListenRows`, `parsePsRows`, `parseAddress`), command redaction, five-level ownership classification |
-| `test/host-more.test.mjs` | Unit | Config validation, session ledger, lifecycle state machine (stop/restart) with fake dependencies, service aggregation & fingerprint stability |
-| `test/integration.test.mjs` | Integration | Real system commands + a temporary HTTP server spawned by the test itself; signals are only ever sent to test-owned processes |
+| `test/process-inspector.test.mjs` | Unit | Machine-readable `lsof`/`ps` parsing, cancellation of child processes, command redaction |
+| `test/host-more.test.mjs` | Unit | Config schema/merge, ownership & ledger, lifecycle state machine, scan-failure error codes, service aggregation |
+| `test/ledger-projection.test.mjs` | Unit | Session-log reducer: settlement semantics, PTC events, caps, TTL, malformed state |
+| `test/service-list-view.test.mjs` | Unit | Chat-card/pill projections, loopback URL allow-list, prototype-injection hardening |
+| `test/snapshot-cache.test.mjs` | Unit | TTL, single-flight, stale-while-error, invalidation |
+| `test/i18n-dictionaries.test.mjs` | Unit | All 8 languages share one key set and identical placeholders per key |
+| `test/plugin-metadata.test.mjs` | Unit | Locale meta, one-image detail documents, packaged `exports` for locale/icon |
+| `test/hot-reload.test.mjs` | Unit | Duplicate registration / route / tool handling under hot double-load; loopback guard; config route |
+| `test/protection.test.mjs` | Unit | Protected-process classification and snapshot integration |
+| `test/locale-race.test.mjs` | Unit | Locale service arriving late, double-load disposal order, provider restart |
+| `test/service-tool.test.mjs` | Unit | `service_list` schema, filtering, rendered text, presentation payload |
+| `test/integration.test.mjs` | Integration | Real system commands + a temporary HTTP server; signals only to test-owned processes |
+
+`scripts/gui-smoke.mjs` (`npm run smoke:gui`) is the release gate: it boots a real DSH web profile in an isolated `DSH_HOME`, installs the packed tarball, and drives Chromium to assert activation, the projection registration, the tab, a real scan, the tablist semantics and the public close event.
 
 ```bash
 npm test                                   # full suite

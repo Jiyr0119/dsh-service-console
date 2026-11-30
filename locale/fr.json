@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Console des services",
+    "description": "Découvre les ports TCP en écoute sur cette machine, attribue chaque service à une conversation, un espace de travail ou la machine, et arrête ou redémarre les serveurs locaux en sécurité. Affiché comme onglet de la barre latérale droite, pill au-dessus du champ de saisie et carte du service_list.",
+    "detail": "docs/DETAIL.md"
+  }
+}

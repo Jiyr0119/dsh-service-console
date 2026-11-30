@@ -16,6 +16,8 @@ export declare const ZH_DICT: {
     'status.done': string;
     'status.lastScan': string;
     'status.error': string;
+    'status.loading': string;
+    'status.rpcError': string;
     'svc.noSvc': string;
     'card.summary': string;
     'card.more': string;
@@ -105,6 +107,8 @@ export declare const EN_DICT: {
     'status.done': string;
     'status.lastScan': string;
     'status.error': string;
+    'status.loading': string;
+    'status.rpcError': string;
     'svc.noSvc': string;
     'card.summary': string;
     'card.more': string;

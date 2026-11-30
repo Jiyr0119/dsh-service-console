@@ -68,10 +68,10 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 
 | ID | 项 | 内容 |
 |---|---|---|
-| M11 | 8 语言词典 | `zh/en/ja/es/fr/de/ru/pt`（rc.5 内置语言集），可分批 |
-| M12 | 插件详情页 | `meta.detail` + 单图 preview；刷新 README 截图/GIF（当前 gif 还是 0.2.0） |
-| M13 | 文档 | 用户指南、故障排查、**兼容矩阵**（DSH 版本 × 平台） |
-| M14 | 分发 | awesome-dsh-plugin / dsh-market 提交更新，keywords 复核 |
+| M11 | 8 语言词典 ✅ **已完成** | `zh/en/ja/es/fr/de/ru/pt`（rc.5 内置语言集），可分批 |
+| M12 | 插件详情页 ✅ **已完成（渲染待真机）** | `meta.detail` + 单图 preview；刷新 README 截图/GIF（当前 gif 还是 0.2.0） |
+| M13 | 文档 ✅ **已完成** | 用户指南、故障排查、**兼容矩阵**（DSH 版本 × 平台） |
+| M14 | 分发 ✅ **材料已更新（外部提交待执行）** | awesome-dsh-plugin / dsh-market 提交更新，keywords 复核 |
 
 ### 2.4 1.0.0 — 稳定契约
 

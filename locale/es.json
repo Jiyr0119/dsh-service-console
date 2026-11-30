@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Consola de servicios",
+    "description": "Descubre los puertos TCP a la escucha en esta máquina, atribuye cada servicio a una conversación, un espacio de trabajo o la máquina, y detiene o reinicia servidores locales de forma segura. Se muestra como pestaña de la barra lateral derecha, pill sobre el compositor y tarjeta del servicio_list.",
+    "detail": "docs/DETAIL.md"
+  }
+}

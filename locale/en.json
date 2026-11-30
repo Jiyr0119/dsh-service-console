@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Service console",
-    "description": "Discovers listening TCP ports on this machine, attributes each service to a conversation, workspace, or the machine, and safely stops or restarts local dev servers."
+    "description": "Discovers listening TCP ports on this machine, attributes each service to a conversation, workspace, or the machine, and safely stops or restarts local dev servers. Shown as a right-Sidebar tab, an ambient composer pill, and an actionable chat card for the service_list tool.",
+    "detail": "docs/DETAIL.md"
   }
 }
