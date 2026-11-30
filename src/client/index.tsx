@@ -14,6 +14,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ReactNode } from 'react'
 import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 // 平台类型增广（SlotMap / Context.sidebarRight / LocaleNamespaceMap）——type-only，不进 bundle
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -23,7 +24,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  ServiceConsoleEntry,
   ServiceConsoleIcon,
   ServiceConsoleSettings,
   ServiceConsoleTab,
@@ -250,33 +250,70 @@ export default {
       'service-console: tab title',
     )
 
-    // ---------- Header 入口按钮：打开 tab（侧栏拥有开合与焦点） ----------
-    ctx.effect(
-      () => registerSafely('header entry', () =>
-        ctx.slots.inject('conversation.session.header.utilities', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.session.header.utilities',
-              id: 'dsh-service-console',
-              order: 25,
-              locale: NS,
-              label: () => labelFn('plugin.name'),
-              inject: () => ({
-                openConsole: () => {
+    // ---------- 快捷键：⌘⇧S / Ctrl+Shift+S 打开控制台 ----------
+    // 0.12.0 起移除了会话头部的常驻入口（与官方插件挤在同一行、且右侧栏 tab 已由
+    // 侧栏 Start 卡片、composer pill 与聊天卡片三个入口覆盖）。键盘入口保留一次
+    // 按键可达，且用户可在 DSH 快捷键设置里改键。
+    ctx.inject(['shortcuts'], (sub) => {
+      interface ShortcutsLike {
+        register(command: {
+          id: ShortcutCommandId
+          label: () => string
+          aliases: readonly string[]
+          defaults: Readonly<Record<string, { code: string; modifiers: readonly ('primary' | 'control' | 'alt' | 'shift' | 'meta')[] }>>
+          regions: readonly ('page' | 'editable' | 'terminal')[]
+          modals: readonly string[]
+          resolve: (context: { target: Element | null }) => { status: 'handled'; run(): void } | { status: 'blocked'; reason: string } | { status: 'pass' }
+        }): () => void
+      }
+      const shortcuts = sub.get('shortcuts') as ShortcutsLike | undefined
+      if (shortcuts === undefined) return
+      const registerShortcut = (): (() => void) => {
+        try {
+          return shortcuts.register({
+            id: 'service-console.open' as ShortcutCommandId,
+            label: () => labelFn('plugin.name'),
+            aliases: ['service console', 'services'],
+            defaults: {
+              // Web + Linux 只允许 ⌘/Ctrl+Slash|Comma|Period 等少数组合（platform 规则），
+              // 自定义组合会被 registry 拒绝并让整条注册失败——因此不声明默认值，
+              // Linux Web 用户可在 DSH 快捷键设置里自行绑定。
+              'web:macos': { code: 'KeyS', modifiers: ['meta', 'shift'] },
+              'web:windows': { code: 'KeyS', modifiers: ['control', 'shift'] },
+              'desktop:macos': { code: 'KeyS', modifiers: ['meta', 'shift'] },
+              'desktop:windows': { code: 'KeyS', modifiers: ['control', 'shift'] },
+              'desktop:linux': { code: 'KeyS', modifiers: ['control', 'shift'] },
+            },
+            regions: ['page'],
+            modals: [],
+            resolve: ({ target }) => {
+              console.log('[sc] shortcut resolve, mounted=' + String(ctx.sidebarRight.mounted.getSnapshot()))
+              // 没有会话就没有页面（侧栏是 session 作用域），明确 blocked 而不是静默失败
+              if (ctx.sidebarRight.mounted.getSnapshot() === undefined) {
+                return { status: 'blocked', reason: labelFn('shortcut.noSession') }
+              }
+              const sidebarTarget = ctx.sidebarRight.commandTarget(target)
+              return {
+                status: 'handled',
+                run: () => {
                   try {
-                    ctx.sidebarRight.openTab(TAB_KIND)
+                    // 侧栏已展开且目标有效时按它的位置打开；折叠时直接 openTab 会展开侧栏
+                    if (sidebarTarget === undefined) ctx.sidebarRight.openTab(TAB_KIND)
+                    else ctx.sidebarRight.openTabFromTarget(TAB_KIND, sidebarTarget)
                   } catch (error) {
-                    console.warn('[dsh-service-console] openTab failed:', String(error))
+                    console.warn('[dsh-service-console] shortcut open failed:', String(error))
                   }
                 },
-              }),
+              }
             },
-            ServiceConsoleEntry,
-          ),
-        ),
-      ),
-      'service-console: header entry',
-    )
+          })
+        } catch (error) {
+          console.warn('[dsh-service-console] shortcut registration failed:', String((error as Error)?.message ?? error))
+          return () => {}
+        }
+      }
+      sub.effect(registerShortcut, 'service-console: shortcut')
+    })
 
     // ---------- 设置页（全局：无会话也能改配置） ----------
     ctx.effect(

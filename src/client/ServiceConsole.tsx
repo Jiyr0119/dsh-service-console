@@ -4,7 +4,8 @@
  * 结构（M1 迁移后）:
  * - `ServiceConsoleTab`：tab 内容体（工具条 + 服务列表 + 详情 + Toast）。
  *   面板的边框/拖拽/停靠/焦点/关闭由右侧栏拥有，这里只画内容。
- * - `ServiceConsoleEntry`：header 入口按钮，点击由侧栏打开 tab。
+ * - 入口：**不再**在会话头部注册常驻按钮；打开方式见 `index.tsx`
+ *   （右侧栏 Start 卡片、composer pill、聊天卡片、⌘⇧S 快捷键）。
  * - `ServiceConsoleSettings` / `ServiceConsoleIcon`：全局设置页与其导航图标。
  *
  * i18n：组件从 slot 注册项的 `locale:` 拿到框架合成的 `t`（按 namespace 类型化），
@@ -68,23 +69,6 @@ const SCOPE_KEY: Record<ServiceScope, ConsoleKey> = {
   machine: 'scope.machine',
 }
 const DEFAULT_CONFIG_UI: ConfigData = { refreshInterval: 5000, defaultScope: 'workspace', gracefulTimeout: 3000, showUnknown: true, forceKill: false, scanTimeoutMs: 8000 }
-
-// =====================================================================
-//  Header 入口按钮（点击由侧栏打开 tab；入口与 tab 共享同一份侧栏状态）
-// =====================================================================
-export function ServiceConsoleEntry({ t, openConsole }: { t: ConsoleT; openConsole: () => void }): React.ReactElement {
-  return (
-    <button type="button" className={styles.headerBtn}
-      data-dsh-sc="entry"
-      onClick={openConsole} title={t('entry.tip')} aria-label={t('entry.tip')}>
-      <span>{t('entry.label')}</span>
-      <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true">
-        <rect x={2} y={3} width={12} height={10} rx={1.5} fill="none" stroke="currentColor" strokeWidth={1.3} />
-        <path d="M5 7h6M5 10h4" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" />
-      </svg>
-    </button>
-  )
-}
 
 // =====================================================================
 //  设置页导航图标（settings.section.icon，rc.5）

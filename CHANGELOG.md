@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0 (2026-11-30)
+
+**0.12.0 = 入口收敛**：去掉会话头部的常驻「服务」按钮——它和官方插件的胶囊挤在同一行，而控制台本身已经是右侧栏 tab；改为「侧栏 Start 卡片 + `⌘⇧S` 快捷键」两个稳定入口，pill 与聊天卡片保持不变。
+
+### 变更
+
+- **移除 header 常驻入口**（`conversation.session.header.utilities`）：右侧栏 tab 已由侧栏 Start 页的卡片、composer pill、`service_list` 聊天卡片覆盖，头部不再占位。
+- **新增快捷键**：`⌘⇧S`（macOS）/ `Ctrl+Shift+S`（Windows Web），可在 DSH 快捷键设置里改键；无会话时返回 blocked（提示「请先打开一个会话」），侧栏折叠时按一次会展开并打开控制台。
+  - Web + Linux 的组合键被平台规则限制，默认不绑定（用户在设置里自行指定）。
+- **注册健壮性**：快捷键注册失败只告警、不再影响其余注册（评审实测：声明 `web:linux` 会让整条注册被 registry 拒绝，进而静默丢掉快捷键）。
+- **测试**：GUI 门禁升级为「侧栏 Start 卡片打开控制台」+「`⌘⇧S` 打开控制台」两条真实路径断言（10/10）。
+- **文档**：README 双语、`docs/user-guide.zh.md`、`docs/troubleshooting.zh.md`、`docs/rc5-upgrade-review.zh.md` 状态表同步；`dsh.client.inject` 增加 `@deepseek-ai/dsh-client-shortcuts`。
+
+### 验证
+
+- typecheck 0 错、build 0 错、单测 **94/94**、GUI 门禁 **10/10**（连跑两次）。
+- 仍未真机验证：Linux Web 下的快捷键（默认不绑定）；其余同 0.11.0。
+
 ## 0.11.0 (2026-11-30)
 
 **0.11.0 = 生态一轮**：界面补齐 DSH 全部 **8 种语言**，Plugin Manager 详情页与图标终于能正确解析（修掉一个真实打包缺陷），并把使用/兼容/排障三份文档和分发材料补齐。

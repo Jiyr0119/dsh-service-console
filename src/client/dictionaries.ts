@@ -26,6 +26,7 @@ export const ZH_DICT = {
   'status.lastScan': '最近扫描',
   'status.error': '扫描失败',
   'status.loading': '加载中…',
+  'shortcut.noSession': '请先打开一个会话再使用服务控制台',
   'status.rpcError': '本地接口无响应',
 
   // 服务列表
@@ -150,6 +151,7 @@ export const EN_DICT = {
   'status.lastScan': 'Last scan',
   'status.error': 'Scan failed',
   'status.loading': 'Loading…',
+  'shortcut.noSession': 'Open a session first',
   'status.rpcError': 'Local API did not respond',
 
   // 服务列表

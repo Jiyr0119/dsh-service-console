@@ -38,7 +38,14 @@ Native package (recommended):
 dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 ```
 
-Then refresh the DSH web UI — a `Services` entry appears in the conversation header and opens the console as a **right-Sidebar tab** (dock, float, resize, and per-session layout are the sidebar's).
+Then refresh the DSH web UI. The console is a **right-Sidebar tab**; open it from:
+
+- the **Start card** in the right Sidebar (`Service Console`),
+- the **`⌘⇧S`** shortcut (macOS; `Ctrl+Shift+S` on Windows Web; rebindable in DSH's shortcut settings),
+- the **composer pill** while this chat has attributed services,
+- or the **`service_list` chat card** when the model lists services.
+
+The conversation header no longer carries a permanent entry: it shares that row with the shipped plugin capsules and the console is already one tab away.
 
 > Note: a plugin being listed in dsh-market/awesome does not mean its UI auto-appears — this package ships both Host routes and a browser bundle, so after `dsh plugin add` the panel is present. Works on macOS / Linux; Windows is not supported yet.
 

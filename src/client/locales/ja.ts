@@ -20,6 +20,7 @@ export const JA_DICT = {
   'status.lastScan': '最終スキャン',
   'status.error': 'スキャンに失敗しました',
   'status.loading': '読み込み中…',
+  'shortcut.noSession': '先にセッションを開いてください',
   'status.rpcError': 'ローカル API が応答しません',
 
   'svc.noSvc': 'サービスが見つかりません',

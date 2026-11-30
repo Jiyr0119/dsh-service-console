@@ -4,7 +4,8 @@
  * 结构（M1 迁移后）:
  * - `ServiceConsoleTab`：tab 内容体（工具条 + 服务列表 + 详情 + Toast）。
  *   面板的边框/拖拽/停靠/焦点/关闭由右侧栏拥有，这里只画内容。
- * - `ServiceConsoleEntry`：header 入口按钮，点击由侧栏打开 tab。
+ * - 入口：**不再**在会话头部注册常驻按钮；打开方式见 `index.tsx`
+ *   （右侧栏 Start 卡片、composer pill、聊天卡片、⌘⇧S 快捷键）。
  * - `ServiceConsoleSettings` / `ServiceConsoleIcon`：全局设置页与其导航图标。
  *
  * i18n：组件从 slot 注册项的 `locale:` 拿到框架合成的 `t`（按 namespace 类型化），
@@ -29,10 +30,6 @@ interface ConfigData {
     /** 宿主扫描预算（毫秒）：客户端可见超时与之一致 */
     scanTimeoutMs: number;
 }
-export declare function ServiceConsoleEntry({ t, openConsole }: {
-    t: ConsoleT;
-    openConsole: () => void;
-}): React.ReactElement;
 export interface SettingsSectionIconProps {
     /** 请求的正方形边长（px）。 */
     size: number;

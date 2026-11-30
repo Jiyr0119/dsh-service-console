@@ -16,6 +16,7 @@ export const RU_DICT = {
   'status.lastScan': 'Последнее сканирование',
   'status.error': 'Сканирование не удалось',
   'status.loading': 'Загрузка…',
+  'shortcut.noSession': 'Сначала откройте чат',
   'status.rpcError': 'Локальный API не отвечает',
 
   'svc.noSvc': 'сервисы не найдены',

@@ -16,6 +16,7 @@ export const FR_DICT = {
   'status.lastScan': 'Dernière analyse',
   'status.error': 'Échec de l’analyse',
   'status.loading': 'Chargement…',
+  'shortcut.noSession': 'Ouvrez d’abord une conversation',
   'status.rpcError': 'L’API locale ne répond pas',
 
   'svc.noSvc': 'aucun service trouvé',

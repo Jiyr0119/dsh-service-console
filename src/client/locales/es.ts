@@ -16,6 +16,7 @@ export const ES_DICT = {
   'status.lastScan': 'Última exploración',
   'status.error': 'La exploración falló',
   'status.loading': 'Cargando…',
+  'shortcut.noSession': 'Abre una sesión primero',
   'status.rpcError': 'La API local no responde',
 
   'svc.noSvc': 'no se encontraron servicios',

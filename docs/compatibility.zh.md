@@ -22,3 +22,4 @@
 - 冷会话（从未在本进程里恢复过）没有可读的 projection，归因退化为启发式（`workspace-inferred` / `other-local` / `unknown`），不会伪造「本次对话」。
 - 本插件的「重启」需要台账里有该服务的启动命令；没有记录时返回 `RESTART_UNSAFE`（只读提示，不猜测命令）。
 - 扫描依赖 `lsof` 的权限：无权限时返回 `PERMISSION_DENIED`，不会把失败伪装成「没有服务」。
+- 快捷键默认只绑定 macOS 与 Windows Web（`⌘⇧S` / `Ctrl+Shift+S`）：Web + Linux 只允许少数组合键，默认不绑定，可在 DSH 快捷键设置里自行指定。

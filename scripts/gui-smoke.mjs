@@ -7,9 +7,9 @@
  * 本脚本跑真实链路：真实 DSH CLI → 隔离的临时 home + web profile → 真实浏览器 → 真实插件。
  *
  * 覆盖：
- *   1. 插件在 web profile 上激活（无 "did not activate"）
- *   2. 新建会话后 header 入口渲染
- *   3. 点击入口 → 右侧栏 tab 打开（tab 内容体可见）
+ *   1. 插件在 web profile 上激活（无 "did not activate"）+ 台账 projection 注册
+ *   2. 会话建立后右侧栏可展开，Start 页列出本插件的卡片
+ *   3. 点击 Start 卡片 → 右侧栏 tab 打开（tab 内容体可见）
  *   4. 扫描走真实 Host 路由并结束（done/error/timeout 有明确结论）+ 服务行渲染
  *   5. title seat 渲染标签芯片（`data-dsh-sc-title`）
  *   6. 公开集成点 `dsh-service-console:toggle|close`（侧栏拥有开合，插件只转发意图）
@@ -226,7 +226,7 @@ async function main() {
       pass('插件激活 + 台账 projection 注册')
     } catch (e) { fail('插件激活 + 台账 projection 注册', e.message) }
 
-    // 2) 新建会话（header 入口是 session 作用域 slot，launcher 首屏不渲染）
+    // 2) 新建会话（侧栏与插件面板都是 session 作用域，launcher 首屏不渲染）
     const body = page.locator('[data-dsh-sc="panel"]')
     try {
       if (!probe.headerUtilities) {
@@ -243,24 +243,27 @@ async function main() {
         await page.waitForTimeout(6000)
         await dismissModals(page)
       }
-      await page.waitForSelector('[data-slot="conversation.session.header.utilities"]', { timeout: 30_000 })
-      pass('新建会话后 header 工具区挂载')
+      await page.waitForSelector('[data-sidebar-right-expand]', { timeout: 30_000 })
+      pass('新建会话后右侧栏可展开')
     } catch (e) {
       await page.screenshot({ path: join(ARTIFACTS, 'no-session.png') })
-      fail('新建会话后 header 工具区挂载', e.message)
+      fail('新建会话后右侧栏可展开', e.message)
       throw e
     }
 
-    // 3) 入口按钮 → 打开右侧栏 tab
+    // 3) 侧栏 Start 卡片 → 打开控制台 tab（0.12.0 移除了头部常驻入口）
     try {
-      const entry = page.locator('[data-dsh-sc="entry"]').first()
-      await entry.waitFor({ state: 'visible', timeout: 20_000 })
-      await entry.click()
+      await page.locator('[data-sidebar-right-expand]').first().click()
+      await page.waitForTimeout(2500)
+      // rc.5 的 guide 卡片按钮带 data-sidebar-right-guide-entry="<kind>" 稳定标记
+      const card = page.locator('[data-sidebar-right-guide-entry="service-console"]').first()
+      await card.waitFor({ state: 'visible', timeout: 15_000 })
+      await card.click()
       await body.waitFor({ state: 'visible', timeout: 20_000 })
-      pass('header 入口打开右侧栏 tab')
+      pass('侧栏 Start 卡片打开控制台 tab')
     } catch (e) {
       await page.screenshot({ path: join(ARTIFACTS, 'no-tab.png') })
-      fail('header 入口打开右侧栏 tab', e.message)
+      fail('侧栏 Start 卡片打开控制台 tab', e.message)
       throw e
     }
 
@@ -334,6 +337,11 @@ async function main() {
       await page.evaluate(() => window.dispatchEvent(new Event('dsh-service-console:close')))
       await body.waitFor({ state: 'detached', timeout: 10_000 })
       pass('dsh-service-console:close 关闭 tab')
+
+      // 快捷键：⌘⇧S（macOS Web）打开控制台
+      await page.keyboard.press('Meta+Shift+KeyS')
+      await body.waitFor({ state: 'visible', timeout: 10_000 })
+      pass('⌘⇧S 快捷键打开控制台')
       await page.screenshot({ path: join(ARTIFACTS, 'closed.png') })
     } catch (e) {
       await page.screenshot({ path: join(ARTIFACTS, 'toggle-failed.png') })

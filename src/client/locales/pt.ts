@@ -16,6 +16,7 @@ export const PT_DICT = {
   'status.lastScan': 'Última varredura',
   'status.error': 'A varredura falhou',
   'status.loading': 'Carregando…',
+  'shortcut.noSession': 'Abra um chat primeiro',
   'status.rpcError': 'A API local não respondeu',
 
   'svc.noSvc': 'nenhum serviço encontrado',

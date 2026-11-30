@@ -40,7 +40,14 @@
 dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 ```
 
-安装后刷新 DSH Web UI——会话头部出现 `服务` 入口，点击把控制台作为**右侧栏 tab** 打开（停靠、浮动、拖宽、按会话记忆布局都由侧栏拥有）。
+安装后刷新 DSH Web UI。控制台是一个**右侧栏 tab**，从以下位置打开：
+
+- 右侧栏 **Start 页的卡片**（`Service Console`）；
+- **`⌘⇧S`**（macOS；Windows Web 为 `Ctrl+Shift+S`，可在 DSH 快捷键设置里改键）；
+- 本会话有归属服务时的 **composer 常驻 pill**；
+- 模型列出服务时的 **`service_list` 聊天卡片**。
+
+会话头部不再保留常驻入口：那一行与官方插件的胶囊共用，而控制台本来就只隔一个 tab。
 
 > 注意：插件被 dsh-market/awesome 收录 ≠ 浏览器自动出现 UI。本包同时提供 Host 路由与浏览器 bundle，`dsh plugin add` 后面板即可用。支持 macOS / Linux；Windows 暂不支持。
 

@@ -10,6 +10,7 @@ export declare const DE_DICT: {
     'status.lastScan': string;
     'status.error': string;
     'status.loading': string;
+    'shortcut.noSession': string;
     'status.rpcError': string;
     'svc.noSvc': string;
     'card.summary': string;
