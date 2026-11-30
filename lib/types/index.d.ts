@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver';
+import type { PluginConfig } from './host/config-schema';
 declare module '@deepseek-ai/cordis' {
     interface Context {
         timer: {
@@ -10,10 +11,14 @@ declare module '@deepseek-ai/cordis' {
         webServer: WebServer;
     }
 }
+/** 错误码 → HTTP 状态（客户端只读信封，但状态码让日志/代理可读） */
+export declare function errorStatus(code: string): number;
 /** 一次请求的来源信息（handler 的第二个参数） */
 export interface RequestInfo {
     /** 调用方是否来自本机回环；变更类操作只允许 true。 */
     loopback: boolean;
+    /** 请求取消信号（客户端断开时中止扫描的 shell 子进程） */
+    signal: AbortSignal;
 }
 /**
  * 调用方是否来自本机回环。
@@ -28,6 +33,26 @@ export interface RequestInfo {
 export declare function isLoopbackCaller(remoteAddress: string | undefined | null): boolean;
 declare const _default: {
     inject: string[];
-    apply(ctx: Context): void;
+    /** rc.5 契约：组合行里的 `config:` 由 Loader 用这份 schema 校验 */
+    Config: import("@deepseek-ai/schemastery").default<Schemastery.ObjectS<NoInfer<{
+        refreshInterval: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+        defaultScope: import("@deepseek-ai/schemastery").default<"conversation" | "workspace" | "machine", "conversation" | "workspace" | "machine", "defined">;
+        gracefulTimeout: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+        showUnknown: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
+        forceKill: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
+        autoCleanup: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
+        scanTimeoutMs: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+        commandTimeoutMs: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+    }>>, Schemastery.ObjectT<NoInfer<{
+        refreshInterval: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+        defaultScope: import("@deepseek-ai/schemastery").default<"conversation" | "workspace" | "machine", "conversation" | "workspace" | "machine", "defined">;
+        gracefulTimeout: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+        showUnknown: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
+        forceKill: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
+        autoCleanup: import("@deepseek-ai/schemastery").default<boolean, boolean, "defined">;
+        scanTimeoutMs: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+        commandTimeoutMs: import("@deepseek-ai/schemastery").default<number, number, "defined">;
+    }>>, "plain">;
+    apply(ctx: Context, rowConfig?: Partial<PluginConfig>): void;
 };
 export default _default;

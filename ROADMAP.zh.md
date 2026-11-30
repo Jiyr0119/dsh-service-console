@@ -56,11 +56,11 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 
 | ID | 项 | 内容 | 价值 | 成本 |
 |---|---|---|---|---|
-| M6 | 可取消扫描 + `timeoutMs` | `execFile` + `AbortSignal` 替换 `execFileSync`；给 `service_list` 声明 `timeoutMs` | 面板 8s 超时、模型取消都能真正中止子进程 | M |
-| M7 | 扫描性能 | `lsof -F` 机器可读输出、`ps` 合并调用、结果缓存 + 去抖；>200 服务虚拟列表 | 大机器不卡（当前每次 4 次进程调用） | M |
-| M8 | 配置体系 | 导出 Schemastery `Config`（rc.5 插件契约）替换手写 `validateConfigPatch`；配置迁到 profile 作用域存储 | 得到平台级校验/默认值/文档 | S–M |
-| M9 | 错误分类统一 | 错误码 → 词典键全量覆盖；补 `SCAN_FAILED`/`PERMISSION_DENIED` 真实路径 | 用户看到的是「为什么」而不是 `INTERNAL` | S |
-| M10 | 台账持久化（评估） | 用 `ctx.sessionProjections` 单元替代内存台账 | fork/重启后归属仍正确 | M |
+| M6 | 可取消扫描 + `timeoutMs` ✅ **已完成** | `execFile` + `AbortSignal` 替换 `execFileSync`；给 `service_list` 声明 `timeoutMs` | 面板 8s 超时、模型取消都能真正中止子进程 | M |
+| M7 | 扫描性能 ✅ **已完成（3 条机器可读命令 + 缓存；超大列表虚拟滚动未做）** | `lsof -F` 机器可读输出、`ps` 合并调用、结果缓存 + 去抖；>200 服务虚拟列表 | 大机器不卡（当前每次 4 次进程调用） | M |
+| M8 | 配置体系 ✅ **已完成（`Config` schema + 合并顺序；Settings 表单写入未接）** | 导出 Schemastery `Config`（rc.5 插件契约）替换手写 `validateConfigPatch`；配置迁到 profile 作用域存储 | 得到平台级校验/默认值/文档 | S–M |
+| M9 | 错误分类统一 ✅ **已完成（scanError + HTTP 映射；词典保留码未全部产生）** | 错误码 → 词典键全量覆盖；补 `SCAN_FAILED`/`PERMISSION_DENIED` 真实路径 | 用户看到的是「为什么」而不是 `INTERNAL` | S |
+| M10 | 台账持久化 ✅ **已完成（session projection；fork/重启语义按契约实现，真机验证待补）** | 用 `ctx.sessionProjections` 单元替代内存台账 | fork/重启后归属仍正确 | M |
 
 **验收**：注入式故障（lsof 超时、部分输出、权限拒绝、进程刚退出）全部有确定行为；500 服务扫描 < 300ms；`service_list` 取消在 1s 内返回。
 

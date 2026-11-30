@@ -1,7 +1,7 @@
 // T1-2 ServiceRegistry：服务快照聚合与身份（serviceId / sha256 fingerprint）
 import { createHash } from 'node:crypto'
 import type { LedgerEntry, Service, Snapshot, WorkspaceLike } from './types'
-import { scanRaw, runCommand, type CommandRunner } from './process-inspector'
+import { scanRaw, runCommandAsync, type CommandRunner } from './process-inspector'
 import { redact } from './redaction'
 import { classifyOwnership, type OwnershipContext } from './ownership'
 import { classifyProtection, type ProtectionGuard } from './protection'
@@ -18,11 +18,13 @@ function isLocalhost(host: string): boolean {
 export async function buildSnapshot(
   ledgers: LedgerEntry[],
   workspaces: WorkspaceLike[],
-  commandRunner: CommandRunner = runCommand,
+  commandRunner: CommandRunner = runCommandAsync,
   guard: ProtectionGuard = {},
   context: OwnershipContext = {},
+  signal?: AbortSignal,
+  commandTimeoutMs?: number,
 ): Promise<Snapshot> {
-  const raw = await scanRaw(commandRunner)
+  const raw = await scanRaw(commandRunner, signal, commandTimeoutMs)
 
   // 按 PID 聚合 listener（保留 user，供受保护/高权限判定）
   const byPid = new Map<number, { host: string; port: number; protocol: string; user: string | null }[]>()
@@ -66,5 +68,12 @@ export async function buildSnapshot(
     (a, b) =>
       (a.ownership === 'conversation-confirmed' ? -1 : 1) - (b.ownership === 'conversation-confirmed' ? -1 : 1),
   )
-  return { scannedAt: Date.now(), count: services.length, services, partialWarnings: raw.partialWarnings, ledgerCount: ledgers.length }
+  return {
+    scannedAt: Date.now(),
+    count: services.length,
+    services,
+    partialWarnings: raw.partialWarnings,
+    ledgerCount: ledgers.length,
+    scanError: raw.scanError ?? null,
+  }
 }

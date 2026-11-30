@@ -12,7 +12,7 @@ export interface ServiceToolDeps {
    *   提供时「本次对话」归属按台账 sessionKey 收窄，避免同工作区另一会话的
    *   启动记录被误判成本次对话。
    */
-  snapshot(sessionId?: string | null): Promise<Snapshot>
+  snapshot(sessionId?: string | null, signal?: AbortSignal): Promise<Snapshot>
 }
 
 /** 与 host/types.ts 的 Ownership 联合一致（运行时无从推导，双写靠测试对齐） */
@@ -138,6 +138,8 @@ export function buildServiceTool(deps: ServiceToolDeps) {
       },
     },
     isConcurrencySafe: () => true,
+    // 协同式预算：本工具把 exec.signal 一路传到 shell 子进程（runCommandAsync）
+    timeoutMs: 15_000,
     // rc.5 呈现层：pending 卡片标题 + 有界的结构化 meta（随会话日志持久化，
     // 必须限长——最多 20 条、名称截断），供 tool.call.toolview 卡片复用；
     // 不提供也不影响通用行渲染。
@@ -157,7 +159,8 @@ export function buildServiceTool(deps: ServiceToolDeps) {
     async execute(args, exec) {
       // rc.5：ToolRunContext.agent 是调用方 Agent，其 id 即 SessionId。
       const sessionId = exec?.agent?.id ?? null
-      const snap = await deps.snapshot(sessionId)
+      const snap = await deps.snapshot(sessionId, exec?.signal)
+      if (snap.scanError) throw new Error(snap.scanError.code + ': ' + snap.scanError.message)
       let rows = snap.services
       if (args.ownership !== undefined) rows = rows.filter((s) => s.ownership === args.ownership)
       if (args.query) {

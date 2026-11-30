@@ -70,3 +70,66 @@ test('runCommand 原生执行：真实命令返回 stdout 与 code', async () =>
   const missing = await runCommand('nonexistent_cmd_xyz 2>/dev/null; exit 3')
   assert.equal(missing.code, 3)
 })
+
+// ---------- M7：机器可读格式解析 ----------
+const { parseLsofFieldOutput, parsePsCombined, protocolOfAddress, runCommandAsync, scanRaw } =
+  await import('../lib/host/process-inspector.js')
+
+test('parseLsofFieldOutput：p/c/f/n 分组解析（含 cwd 与多地址）', () => {
+  const rows = parseLsofFieldOutput([
+    'p111', 'cnode', 'f12', 'n127.0.0.1:9001', 'f13', 'n[::1]:9002',
+    'p222', 'credis-server', 'fcwd', 'n/usr/local/var', 'f14', 'n*:6379',
+  ].join('\n'))
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows[0].names, ['127.0.0.1:9001', '[::1]:9002'])
+  assert.equal(rows[0].command, 'node')
+  assert.equal(rows[1].cwd, '/usr/local/var', 'fcwd 的 n 是路径而非地址')
+  assert.deepEqual(rows[1].names, ['*:6379'])
+  // 坏输入不抛
+  assert.deepEqual(parseLsofFieldOutput(''), [])
+  assert.deepEqual(parseLsofFieldOutput('x\nnfoo\n'), [])
+})
+
+test('parsePsCombined：pid/ppid/pgid/user/lstart/command（command 含空格）', () => {
+  const rows = parsePsCombined('4321 1 4321 jonathan Mon Aug 17 10:00:00 2026 node server.js --port 3000\n')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].pid, 4321)
+  assert.equal(rows[0].ppid, 1)
+  assert.equal(rows[0].pgid, 4321)
+  assert.equal(rows[0].user, 'jonathan')
+  assert.equal(rows[0].command, 'node server.js --port 3000')
+  assert.ok(typeof rows[0].startedAt === 'number')
+  // 列不足或坏行被丢弃
+  assert.deepEqual(parsePsCombined('1 2\n'), [])
+})
+
+test('protocolOfAddress：方括号地址判 tcp6，其余 tcp', () => {
+  assert.equal(protocolOfAddress('[::1]:8080'), 'tcp6')
+  assert.equal(protocolOfAddress('127.0.0.1:8080'), 'tcp')
+  assert.equal(protocolOfAddress('*:8080'), 'tcp')
+})
+
+test('runCommandAsync：AbortSignal 中止子进程（返回 125，不阻塞）', async () => {
+  const controller = new AbortController()
+  const startedAt = Date.now()
+  setTimeout(() => controller.abort(), 40)
+  const res = await runCommandAsync('sleep 5', 10_000, controller.signal)
+  const elapsed = Date.now() - startedAt
+  assert.equal(res.code, 125, '取消/超时统一记为 125（输出不完整）')
+  assert.ok(elapsed < 2000, `应在取消后立即返回，实际 ${elapsed}ms`)
+})
+
+test('runCommandAsync：正常命令返回 stdout 与 code 0', async () => {
+  const res = await runCommandAsync('printf hello', 5000)
+  assert.equal(res.code, 0)
+  assert.equal(res.stdout, 'hello')
+})
+
+test('scanRaw：真实命令链（lsof -Fpcn + ps 合并）能返回结构', async () => {
+  const scan = await scanRaw(runCommandAsync)
+  assert.ok(Array.isArray(scan.listeners))
+  assert.ok(scan.procs instanceof Map)
+  assert.ok(Array.isArray(scan.partialWarnings))
+  // 每个 listener 的 pid 都应有对应进程记录（ps 查询成功时）
+  for (const l of scan.listeners) assert.ok(typeof l.pid === 'number')
+})

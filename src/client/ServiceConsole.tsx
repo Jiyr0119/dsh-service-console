@@ -269,7 +269,17 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
       setView((v) => (v.phase === 'scanning' ? { phase: 'timeout', at, data: v.data, err: 'timeout' } : v))
     }, 8000) ?? null
     api<Envelope<ScanData>>('services/scan', { sessionId })
-      .then((res) => { timeoutRef.current?.(); timeoutRef.current = null; setView({ phase: 'done', at, data: res?.data ?? null, err: null }) })
+      .then((res) => {
+        timeoutRef.current?.()
+        timeoutRef.current = null
+        if (res?.ok === false) {
+          // M9：扫描失败是「明确错误」，不是「本机没有服务」
+          const code = res.error?.code ?? ''
+          setView({ phase: 'error', at, data: null, err: trError(tr, code, res.error?.message ?? tr('status.error')) })
+          return
+        }
+        setView({ phase: 'done', at, data: res?.data ?? null, err: null })
+      })
       .catch((e: Error) => { timeoutRef.current?.(); timeoutRef.current = null; setView({ phase: 'error', at, data: null, err: String(e?.message || e) }) })
   }, [sessionId])
 

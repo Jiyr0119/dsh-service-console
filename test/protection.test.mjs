@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 
 const { classifyProtection } = await import('../lib/host/protection.js')
 const { buildSnapshot } = await import('../lib/host/service-registry.js')
+import { scanRunner } from './scan-fixtures.mjs'
 const { restartService, stopService } = await import('../lib/host/lifecycle.js')
 
 // ---------- classifyProtection 纯规则 ----------
@@ -74,34 +75,11 @@ test('普通 dev 服务与临时目录 cwd 不受保护', () => {
 })
 
 // ---------- buildSnapshot 集成 ----------
-const LSOF = [
-  'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME',
-  'node 1111 jonathan 12u IPv4 0x1 0t0 TCP 127.0.0.1:9001 (LISTEN)',
-  'dsh-web 4242 jonathan 13u IPv4 0x2 0t0 TCP 127.0.0.1:3090 (LISTEN)',
-  'redis-server 3333 root 14u IPv4 0x3 0t0 TCP *:6379 (LISTEN)',
-].join('\n')
-const PS_DETAIL = [
-  '1111 999 Mon Aug 17 10:00:00 2026 node server.js',
-  '4242 999 Mon Aug 17 10:00:00 2026 node dsh-web',
-  '3333 999 Mon Aug 17 10:00:00 2026 redis-server *:6379',
-].join('\n')
-const PS_PGID = '1111 999\n4242 999\n3333 999\n'
-const CWD = [
-  'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME',
-  'node 1111 jonathan cwd DIR 1,7 160 1 /ws/app',
-  'dsh-web 4242 jonathan cwd DIR 1,7 160 1 /ws/dsh',
-  'redis-server 3333 root cwd DIR 1,7 160 1 /usr/local/var',
-].join('\n')
-
-function fakeRunner() {
-  return (command) => {
-    const out = command.startsWith('lsof -nP -iTCP -sTCP:LISTEN') ? LSOF
-      : command.startsWith('ps -o pid=,ppid=') ? PS_DETAIL
-        : command.startsWith('ps -o pid=,pgid=') ? PS_PGID
-          : command.startsWith('lsof -a -p') ? CWD : ''
-    return { stdout: out, stderr: '', code: 0 }
-  }
-}
+const fakeRunner = () => scanRunner([
+  { pid: 1111, command: 'node server.js', ppid: 999, pgid: 999, user: 'jonathan', cwd: '/ws/app', listeners: [{ host: '127.0.0.1', port: 9001 }] },
+  { pid: 4242, command: 'node dsh-web', ppid: 999, pgid: 999, user: 'jonathan', cwd: '/ws/dsh', listeners: [{ host: '127.0.0.1', port: 3090 }] },
+  { pid: 3333, command: 'redis-server *:6379', ppid: 999, pgid: 999, user: 'root', cwd: '/usr/local/var', listeners: [{ host: '*', port: 6379 }] },
+])
 
 test('buildSnapshot：DSH 端口与 root 进程标记为 protected/受保护，普通服务不受影响', async () => {
   const snap = await buildSnapshot([], [], fakeRunner(), { protectedPorts: [3090] })

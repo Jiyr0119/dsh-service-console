@@ -92,6 +92,10 @@ export const ZH_DICT = {
   'err.PORT_CONFLICT': '端口仍被占用',
   'err.START_TIMEOUT': '未在预期时间开始监听',
   'err.FORBIDDEN_REMOTE': '非本机来源：只读（防止远程停本机进程）',
+  'err.SCAN_FAILED': '扫描失败：无法读取本机监听端口',
+  'err.BAD_REQUEST': '请求参数不合法',
+  'err.INTERNAL': '内部错误',
+  'err.SCAN_TIMEOUT': '扫描超时：系统命令未在时限内返回',
 
   // 标签栏
   'tab.services': '服务',
@@ -210,6 +214,10 @@ export const EN_DICT = {
   'err.PORT_CONFLICT': 'Port conflict',
   'err.START_TIMEOUT': 'Start timeout',
   'err.FORBIDDEN_REMOTE': 'Not a local caller — read-only',
+  'err.SCAN_FAILED': 'Scan failed: cannot read local listeners',
+  'err.BAD_REQUEST': 'Invalid request',
+  'err.INTERNAL': 'Internal error',
+  'err.SCAN_TIMEOUT': 'Scan timed out',
 
   // 标签栏
   'tab.services': 'Services',

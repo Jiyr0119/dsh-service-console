@@ -67,6 +67,10 @@ export declare const ZH_DICT: {
     'err.PORT_CONFLICT': string;
     'err.START_TIMEOUT': string;
     'err.FORBIDDEN_REMOTE': string;
+    'err.SCAN_FAILED': string;
+    'err.BAD_REQUEST': string;
+    'err.INTERNAL': string;
+    'err.SCAN_TIMEOUT': string;
     'tab.services': string;
     'tab.settings': string;
     'settings.title': string;
@@ -152,6 +156,10 @@ export declare const EN_DICT: {
     'err.PORT_CONFLICT': string;
     'err.START_TIMEOUT': string;
     'err.FORBIDDEN_REMOTE': string;
+    'err.SCAN_FAILED': string;
+    'err.BAD_REQUEST': string;
+    'err.INTERNAL': string;
+    'err.SCAN_TIMEOUT': string;
     'tab.services': string;
     'tab.settings': string;
     'settings.title': string;

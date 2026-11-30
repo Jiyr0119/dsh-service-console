@@ -3,8 +3,47 @@ export interface CommandResult {
     stderr: string;
     code: number | null;
 }
-export type CommandRunner = (command: string, timeoutMs?: number) => CommandResult | Promise<CommandResult>;
+export type CommandRunner = (command: string, timeoutMs?: number, signal?: AbortSignal) => CommandResult | Promise<CommandResult>;
+/**
+ * 异步命令执行（可取消）：`execFile('/bin/sh', ['-c', …])` + `signal`。
+ *
+ * 扫描链路上的一切命令都必须走这里——`execFileSync` 无法响应取消，
+ * 面板的 8s 超时与模型的 `exec.signal` 都只能等进程自己结束。
+ * 取消/超时按「已结束但输出不完整」返回（code 125），由上层记为 partial。
+ */
+export declare function runCommandAsync(command: string, timeoutMs?: number, signal?: AbortSignal): Promise<CommandResult>;
 export declare function runCommand(command: string, timeoutMs?: number): CommandResult;
+export interface LsofFieldProcess {
+    pid: number;
+    /** lsof `c` 字段（命令名，可能被 lsof 截断到 9 字符；优先用 ps 的 command） */
+    command: string;
+    /** `n` 字段（LISTEN 扫描里是地址；cwd 扫描里不出现，走 cwd 字段） */
+    names: string[];
+    /** 仅 `-d cwd` 扫描里出现的 `n` 值 */
+    cwd: string | null;
+}
+/**
+ * 解析 `lsof -F<fields>` 输出（每条记录：p/c/f/n 前缀行）。
+ * @param stdout lsof 字段模式输出
+ */
+export declare function parseLsofFieldOutput(stdout: string): LsofFieldProcess[];
+export interface PsCombinedRow {
+    pid: number;
+    ppid: number;
+    pgid: number | null;
+    user: string | null;
+    lstart: string;
+    startedAt: number | null;
+    command: string;
+}
+/**
+ * 解析 `ps -o pid=,ppid=,pgid=,lstart=,command= -p <pids>` 的单次合并输出。
+ * lstart 固定占 5 个 token（Www Mmm D HH:MM:SS YYYY），command 是余下全部。
+ * @param stdout ps 输出
+ */
+export declare function parsePsCombined(stdout: string): PsCombinedRow[];
+/** 地址语法推断协议：`[::1]:80` / `[fe80::1]:80` 视为 tcp6，其余 tcp */
+export declare function protocolOfAddress(address: string): string;
 export declare function parseLstart(str: string): number | null;
 export interface ListenRow {
     command: string;
@@ -36,6 +75,8 @@ export interface RawProcess {
     name: string | null;
     pgid: number | null;
     cwd: string | null;
+    /** 进程属主（来自同一次 ps 调用；root 判定用） */
+    user: string | null;
 }
 export interface RawListener {
     pid: number;
@@ -49,5 +90,13 @@ export interface RawScan {
     listeners: RawListener[];
     procs: Map<number, RawProcess>;
     partialWarnings: string[];
+    /**
+     * 监听扫描本身失败时的结构化错误（取消/超时、退出码异常、权限）。
+     * 缺省表示扫描成功；上层据此区分「真的没有服务」与「扫不出来」。
+     */
+    scanError?: {
+        code: 'SCAN_TIMEOUT' | 'SCAN_FAILED' | 'PERMISSION_DENIED';
+        message: string;
+    } | null;
 }
-export declare function scanRaw(commandRunner?: CommandRunner): Promise<RawScan>;
+export declare function scanRaw(commandRunner?: CommandRunner, signal?: AbortSignal, commandTimeoutMs?: number): Promise<RawScan>;

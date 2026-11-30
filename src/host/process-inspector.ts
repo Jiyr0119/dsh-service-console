@@ -1,6 +1,6 @@
 // T1-1 ProcessInspector：平台命令执行与解析（macOS/Linux，纯函数可单测）
 // 原生 Host 用 node:child_process 直接执行系统命令（动态 Host 的 shell 服务在此环境拿不到 stdout，原生不再依赖它）
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import type { ShellLike } from './types'
 
 const MONTHS: Record<string, number> = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 }
@@ -11,7 +11,45 @@ export interface CommandResult {
   code: number | null
 }
 
-export type CommandRunner = (command: string, timeoutMs?: number) => CommandResult | Promise<CommandResult>
+export type CommandRunner = (
+  command: string,
+  timeoutMs?: number,
+  signal?: AbortSignal,
+) => CommandResult | Promise<CommandResult>
+
+/**
+ * 异步命令执行（可取消）：`execFile('/bin/sh', ['-c', …])` + `signal`。
+ *
+ * 扫描链路上的一切命令都必须走这里——`execFileSync` 无法响应取消，
+ * 面板的 8s 超时与模型的 `exec.signal` 都只能等进程自己结束。
+ * 取消/超时按「已结束但输出不完整」返回（code 125），由上层记为 partial。
+ */
+export function runCommandAsync(command: string, timeoutMs = 5000, signal?: AbortSignal): Promise<CommandResult> {
+  return new Promise((resolve) => {
+    execFile('/bin/sh', ['-c', command], {
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      signal,
+      maxBuffer: 16 * 1024 * 1024,
+    }, (error, stdout, stderr) => {
+      if (!error) {
+        resolve({ stdout: String(stdout ?? ''), stderr: String(stderr ?? ''), code: 0 })
+        return
+      }
+      const e = error as NodeJS.ErrnoException & { killed?: boolean; status?: number }
+      const aborted = signal?.aborted === true || e.name === 'AbortError'
+      const timedOut = e.killed === true && aborted !== true
+      // execFile 把退出码放在 error.code（number）；ENOENT 等字符串码不是退出码
+      const exitCode = typeof e.code === 'number' ? e.code : (typeof e.status === 'number' ? e.status : 1)
+      const stderrText = String(stderr ?? '')
+      resolve({
+        stdout: String(stdout ?? ''),
+        stderr: stderrText !== '' ? stderrText : String(e.message ?? ''),
+        code: aborted || timedOut ? 125 : exitCode,
+      })
+    })
+  })
+}
 
 // 原生命令执行（execFileSync，shell: /bin/sh -c；失败不抛，返回 code）
 export function runCommand(command: string, timeoutMs?: number): CommandResult {
@@ -33,7 +71,96 @@ export function runCommand(command: string, timeoutMs?: number): CommandResult {
   }
 }
 
-// ps lstart: "Mon Aug 17 19:32:16 2026" → epoch ms（5 个 token：星期 月 日 时间 年）
+// ---------- 机器可读格式（M7：把多次 human 格式解析换成一次字段输出） ----------
+
+export interface LsofFieldProcess {
+  pid: number
+  /** lsof `c` 字段（命令名，可能被 lsof 截断到 9 字符；优先用 ps 的 command） */
+  command: string
+  /** `n` 字段（LISTEN 扫描里是地址；cwd 扫描里不出现，走 cwd 字段） */
+  names: string[]
+  /** 仅 `-d cwd` 扫描里出现的 `n` 值 */
+  cwd: string | null
+}
+
+/**
+ * 解析 `lsof -F<fields>` 输出（每条记录：p/c/f/n 前缀行）。
+ * @param stdout lsof 字段模式输出
+ */
+export function parseLsofFieldOutput(stdout: string): LsofFieldProcess[] {
+  const rows: LsofFieldProcess[] = []
+  let current: LsofFieldProcess | null = null
+  let pendingFd: string | null = null
+  for (const line of String(stdout).split('\n')) {
+    if (line === '') continue
+    const tag = line.slice(0, 1)
+    const value = line.slice(1)
+    if (tag === 'p') {
+      const pid = parseInt(value, 10)
+      if (!Number.isFinite(pid)) { current = null; pendingFd = null; continue }
+      current = { pid, command: '', names: [], cwd: null }
+      rows.push(current)
+      pendingFd = null
+      continue
+    }
+    if (current === null) continue
+    if (tag === 'c') current.command = value
+    else if (tag === 'f') pendingFd = value
+    else if (tag === 'n') {
+      if (pendingFd === 'cwd') current.cwd = value
+      else current.names.push(value)
+    }
+  }
+  return rows.filter((row) => Number.isFinite(row.pid))
+}
+
+export interface PsCombinedRow {
+  pid: number
+  ppid: number
+  pgid: number | null
+  user: string | null
+  lstart: string
+  startedAt: number | null
+  command: string
+}
+
+/**
+ * 解析 `ps -o pid=,ppid=,pgid=,lstart=,command= -p <pids>` 的单次合并输出。
+ * lstart 固定占 5 个 token（Www Mmm D HH:MM:SS YYYY），command 是余下全部。
+ * @param stdout ps 输出
+ */
+export function parsePsCombined(stdout: string): PsCombinedRow[] {
+  const rows: PsCombinedRow[] = []
+  for (const line of String(stdout).split('\n')) {
+    const t = line.trim()
+    if (t === '') continue
+    const parts = t.split(/\s+/)
+    if (parts.length < 10) continue
+    const pid = parseInt(parts[0], 10)
+    const ppid = parseInt(parts[1], 10)
+    const pgid = parseInt(parts[2], 10)
+    if (!Number.isFinite(pid) || !Number.isFinite(ppid)) continue
+    const user = parts[3] || null
+    const lstart = parts.slice(4, 9).join(' ')
+    rows.push({
+      pid,
+      ppid,
+      pgid: Number.isFinite(pgid) ? pgid : null,
+      user,
+      lstart,
+      startedAt: parseLstart(lstart),
+      command: parts.slice(9).join(' '),
+    })
+  }
+  return rows
+}
+
+/** 地址语法推断协议：`[::1]:80` / `[fe80::1]:80` 视为 tcp6，其余 tcp */
+export function protocolOfAddress(address: string): string {
+  return address.startsWith('[') ? 'tcp6' : 'tcp'
+}
+
+// ps lstart: "Mon Aug 17 19:32:16 +08:00 2026" —— 见 parseLstart
 export function parseLstart(str: string): number | null {
   const parts = String(str).trim().split(/\s+/)
   if (parts.length < 5) return null
@@ -119,6 +246,8 @@ export interface RawProcess {
   name: string | null
   pgid: number | null
   cwd: string | null
+  /** 进程属主（来自同一次 ps 调用；root 判定用） */
+  user: string | null
 }
 
 export interface RawListener {
@@ -134,66 +263,96 @@ export interface RawScan {
   listeners: RawListener[]
   procs: Map<number, RawProcess>
   partialWarnings: string[]
+  /**
+   * 监听扫描本身失败时的结构化错误（取消/超时、退出码异常、权限）。
+   * 缺省表示扫描成功；上层据此区分「真的没有服务」与「扫不出来」。
+   */
+  scanError?: { code: 'SCAN_TIMEOUT' | 'SCAN_FAILED' | 'PERMISSION_DENIED'; message: string } | null
 }
 
 // 端口 + 进程信息 + cwd + pgid 的原始扫描（按 PID 聚合前）
-export async function scanRaw(commandRunner: CommandRunner = runCommand): Promise<RawScan> {
+export async function scanRaw(
+  commandRunner: CommandRunner = runCommandAsync,
+  signal?: AbortSignal,
+  commandTimeoutMs = 5000,
+): Promise<RawScan> {
   const partialWarnings: string[] = []
-  const tcp = await commandRunner('lsof -nP -iTCP -sTCP:LISTEN', 5000)
-  if (tcp.code !== 0 && tcp.code !== null && tcp.code !== 1) partialWarnings.push('TCP listener scan exit=' + String(tcp.code))
-  const rows = parseListenRows(tcp.stdout)
-  const pids = [...new Set(rows.map((r) => r.pid))]
-  const pidList = pids.join(',')
+  const run = (command: string): CommandResult | Promise<CommandResult> => commandRunner(command, commandTimeoutMs, signal)
+
+  const tcp = await run('lsof -nP -iTCP -sTCP:LISTEN -Fpcn')
+  let scanError: RawScan['scanError'] = null
+  if (tcp.code === 125) {
+    partialWarnings.push('TCP listener scan aborted')
+    scanError = { code: 'SCAN_TIMEOUT', message: 'scan aborted (timeout or cancellation)' }
+  } else if (tcp.code === 1 && tcp.stderr.trim() !== '') {
+    // lsof 正常「无匹配」也返回 1，但那时 stderr 为空；有 stderr 说明是真实失败
+    partialWarnings.push('TCP listener scan exit=1 with stderr')
+    const denied = /permission denied|operation not permitted/i.test(tcp.stderr)
+    scanError = {
+      code: denied ? 'PERMISSION_DENIED' : 'SCAN_FAILED',
+      message: denied ? 'lsof was denied permission to list sockets' : 'lsof exited with 1: ' + tcp.stderr.trim().slice(0, 200),
+    }
+  } else if (tcp.code !== 0 && tcp.code !== null && tcp.code !== 1) {
+    partialWarnings.push('TCP listener scan exit=' + String(tcp.code))
+    const denied = /permission denied|operation not permitted/i.test(tcp.stderr)
+    scanError = {
+      code: denied ? 'PERMISSION_DENIED' : 'SCAN_FAILED',
+      message: denied ? 'lsof was denied permission to list sockets' : 'lsof exited with ' + String(tcp.code),
+    }
+  }
+
+  const groups = parseLsofFieldOutput(tcp.stdout)
+  const listeners: RawListener[] = []
+  const pidSet = new Set<number>()
+  const seenListeners = new Set<string>()
+  for (const group of groups) {
+    for (const name of group.names) {
+      const { host, port } = parseAddress(name)
+      if (host === null || port === null) continue
+      const protocol = protocolOfAddress(name)
+      // lsof 会把同一 socket 的多个 fd 各列一行（如日志里的「5432, 5432」），按四元组去重
+      const key = group.pid + '|' + host + '|' + port + '|' + protocol
+      if (seenListeners.has(key)) continue
+      seenListeners.add(key)
+      listeners.push({ pid: group.pid, host, port, protocol, user: null })
+      pidSet.add(group.pid)
+    }
+  }
 
   const procs = new Map<number, RawProcess>()
-  if (pids.length > 0) {
-    const psRes = await commandRunner('ps -o pid=,ppid=,lstart=,command= -p ' + pidList, 5000)
-    const psRows = parsePsRows(psRes.stdout)
-    if (psRes.code !== 0 && psRes.code !== null) partialWarnings.push('ps detail partial')
-
-    const pgidRes = await commandRunner('ps -o pid=,pgid= -p ' + pidList, 5000)
-    const pgidMap = new Map<number, number>()
-    for (const line of String(pgidRes.stdout).split('\n')) {
-      const parts = line.trim().split(/\s+/)
-      if (parts.length >= 2) {
-        const p = parseInt(parts[0], 10)
-        const g = parseInt(parts[1], 10)
-        if (Number.isFinite(p) && Number.isFinite(g)) pgidMap.set(p, g)
-      }
+  if (pidSet.size > 0) {
+    const pidList = [...pidSet].join(',')
+    // cwd 与 ps 互不依赖：并发执行（各自独立失败标记）
+    const [cwdRes, psRes] = await Promise.all([
+      run('lsof -a -p ' + pidList + ' -d cwd -Fpcn'),
+      run('ps -ww -o pid=,ppid=,pgid=,user=,lstart=,command= -p ' + pidList),
+    ])
+    if (cwdRes.code === 125) partialWarnings.push('cwd scan aborted')
+    else if (cwdRes.code !== 0 && cwdRes.code !== null) partialWarnings.push('cwd scan partial')
+    const cwdByPid = new Map<number, string>()
+    for (const group of parseLsofFieldOutput(cwdRes.stdout)) {
+      if (group.cwd !== null) cwdByPid.set(group.pid, group.cwd)
     }
 
-    let cwdByPid = new Map<number, string>()
-    const cwdRes = await commandRunner('lsof -a -p ' + pidList + ' -d cwd', 5000)
-    for (const line of String(cwdRes.stdout).split('\n')) {
-      const t = line.trim()
-      if (!t || t.startsWith('COMMAND')) continue
-      const m = t.match(/^(\S+)\s+(\d+)\s+(\S+)\s+cwd\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.+)$/)
-      if (m) cwdByPid.set(parseInt(m[2], 10), m[8].trim())
-    }
-    if (cwdRes.code !== 0 && cwdRes.code !== null) partialWarnings.push('cwd scan partial')
-
-    const nameOf = (r: PsRow): string | null => {
-      const first = String(r.command).split(/\s+/)[0]
-      return first || null
-    }
-    for (const r of psRows) {
-      procs.set(r.pid, {
-        pid: r.pid,
-        ppid: r.ppid,
-        startedAt: r.startedAt,
-        command: r.command || null,
-        name: nameOf(r),
-        pgid: pgidMap.get(r.pid) ?? null,
-        cwd: cwdByPid.get(r.pid) ?? null,
+    if (psRes.code === 125) partialWarnings.push('ps detail aborted')
+    else if (psRes.code !== 0 && psRes.code !== null) partialWarnings.push('ps detail partial')
+    for (const row of parsePsCombined(psRes.stdout)) {
+      const first = String(row.command).split(/\s+/)[0]
+      procs.set(row.pid, {
+        pid: row.pid,
+        ppid: row.ppid,
+        startedAt: row.startedAt,
+        command: row.command || null,
+        name: first || null,
+        pgid: row.pgid,
+        cwd: cwdByPid.get(row.pid) ?? null,
+        user: row.user,
       })
     }
+
+    // root 判定所需的 user 来自同一次 ps 调用（不再依赖 lsof 的 human USER 列）
+    for (const listener of listeners) listener.user = procs.get(listener.pid)?.user ?? null
   }
 
-  const listeners: RawListener[] = []
-  for (const r of rows) {
-    const { host, port } = parseAddress(r.address)
-    if (host === null || port === null) continue
-    listeners.push({ pid: r.pid, host, port, protocol: r.type === 'IPv6' ? 'tcp6' : 'tcp', user: r.user || null })
-  }
-  return { listeners, procs, partialWarnings }
+  return { listeners, procs, partialWarnings, scanError }
 }

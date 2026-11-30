@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.10.0 (2026-11-30)
+
+**0.10.0 = 运行时一轮**：扫描变可取消、变快（3 条机器可读命令 + 缓存）、失败不再伪装成「没有服务」；配置走 rc.5 的 `Config` 契约；**会话台账迁到 session projection**——重启不再丢归属、fork 也能继承（这是 0.9.0 之前做不到的）。
+
+### 运行时健壮性（M6 · 可取消扫描 + 预算）
+
+- 扫描链路全部改走可取消的 `execFile`（`runCommandAsync` + `AbortSignal`）：`scanRaw` 的**默认 runner** 换成它，所以面板 8s deadline 与模型 `exec.signal` 现在真的会中止子进程（此前默认仍是 `execFileSync`，deadline 形同虚设）。
+- `service_list` 声明 `timeoutMs: 15_000` 并把 `exec.signal` 一路传到 shell；HTTP 路由按请求建 `AbortController`（客户端断开 / 超时即中止），扫描 deadline 8s。
+
+### 性能（M7 · 机器可读输出 + 缓存）
+
+- 扫描从 4 条 human 格式命令降为 **3 条机器可读命令**：`lsof -Fpcn`（LISTEN）、`lsof -a -p … -d cwd -Fpcn`（cwd）、`ps -o pid=,ppid=,pgid=,user=,lstart=,command=`（合并原两次 ps）。root 判定所需的 user 来自同一次 ps，不再依赖 lsof 的 human USER 列。
+- 新增 `SnapshotCache`：1s TTL + single-flight + stale-while-error（5s），按 `sessionId` 分键；`stop`/`restart` 后立即失效。控制台 tab 与 composer pill 的轮询因此合并成一次扫描。
+- 新增纯解析器 `parseLsofFieldOutput` / `parsePsCombined` / `protocolOfAddress`，单测覆盖坏输入。
+
+### 配置（M8 · rc.5 `Config` 契约）
+
+- 声明 `Config`（Schemastery）作为默认值/取值范围的**唯一来源**，交给 Loader 校验组合行的 `config:`；运行时用同一 schema 校验 UI 覆盖文件。
+- 合并顺序明确为 **schema 默认 ← 组合行（部署基线）← UI 覆盖文件（用户显式选择）**。此前「组合行最高」会让 UI 写入永远不可达——因为 rc.5 的 Loader 总是传入补全后的完整 config。
+- 组合行里的非法值由 Loader 拒绝（激活失败而非静默降级）；文件里的非法值归一回默认。
+
+### 错误分类（M9）
+
+- 新增结构化 `scanError`（`SCAN_TIMEOUT` / `SCAN_FAILED` / `PERMISSION_DENIED`）：扫描失败不再伪装成「0 个服务」。`lsof` 退出码 1 且 stderr 非空、code 125（取消/超时）、权限拒绝各自归类。
+- 错误码 → HTTP 状态映射（404/403/409/504/500），不再一律 400；`service_list` 在扫描失败时抛出带错误码的工具错误。
+- 词典补齐 `err.SCAN_FAILED` / `err.SCAN_TIMEOUT`。
+
+### 持久化（M10 · 台账迁移到 session projection）
+
+- 会话启动台账从内存改为 rc.5 的 **projection 单元**（`ctx.sessionProjections`，key `serviceConsoleLedger`，`stateVersion: 1`）：纯 reducer 折叠 `tool/call` 事件（`arguments` 是 JSON 字符串，坏 JSON 忽略；非 bash/非 dev 命令返回同一引用）。
+- **重启**：projection 由会话日志重建（含 checkpoint 加速），归属仍然正确。
+- **fork**：子会话继承父会话的事件前缀，折叠后父子启动的服务都算在同一血脉名下——这正是 0.9.0 之前做不到的。
+- **降级**：没有 projection 服务的组合继续用内存台账（`ctx.inject(['sessionProjections'])` 等待服务，注册失败只告警不阻断），插件其余功能不受影响。
+- **门禁**：GUI 烟测新增断言「台账 projection 真的注册上了」（`DSH_SC_DEBUG` 标记），避免静默降级被当成成功。
+- 依赖：新增 devDeps `@deepseek-ai/dsh-session-projection@0.2.2-rc.5`、`zod@4.6.6`、`@deepseek-ai/schemastery@~3.19.0`；其中 `zod` / `schemastery` 同时进 `peerDependencies`（宿主提供）。
+
+### 验证
+
+- typecheck 0 错、build 0 错、单测 **88/88**、GUI 门禁 **9/9**（含 projection 注册断言）。
+- **仍未真机验证**：pill 与聊天卡片（隔离环境无模型凭据/台账）；projection 在**真机重启/fork** 后的归属（需人工构造场景，代码路径按 rc.5 契约实现并有纯 reducer 覆盖）；500 服务规模下的扫描耗时；8s deadline 的端到端表现（单测证明信号能中止子进程）。
+- **本轮未做（评审记录在案）**：M8 的 `.volatile()` + `configEditor.edit` 写入路径（当前仍是「组合行基线 + 面板写 JSON 覆盖文件」的单一写入者方案）；M7 的超大列表虚拟滚动；M9 的 `HarnessError` 结构化工具错误（扫描失败目前以带码 message 抛出）。
+- **隐私提示**：projection 的持久化缓存（`~/.dsh/storages/session_projcache/`）会保存脱敏前的原始命令（`restartService` 需要它），仅在本机、仅限 dev 命令特征命中的调用。
+
 ## 0.9.0 (2026-11-30)
 
 **0.9.0 = 平台化一轮**：控制台从自造浮层迁进**右侧栏 tab**，模型的服务清单变成**可操作聊天卡片**，composer 多了一枚**会话级常驻 pill**，控件全面换成平台 primitives，并做了无障碍与对比度收口。发布门禁（`npm run smoke:gui`）在这一轮建立并全程护航。

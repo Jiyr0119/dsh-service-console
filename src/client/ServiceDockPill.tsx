@@ -64,6 +64,8 @@ export function ServiceDockPill({ t, sessionId }: ServiceDockPillProps): React.R
       api<Envelope<ScanDataLike>>('services/scan', { sessionId })
         .then((res) => {
           if (cancelled) return
+          // 扫描失败时 pill 直接隐藏（不显示过期计数，也不冒一个 0）
+          if (res?.ok === false) { setModel(null); return }
           setModel(summarizeSessionServices(selectSessionServices(res?.data?.services)))
         })
         .catch(() => {

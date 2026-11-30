@@ -69,6 +69,11 @@ function makeCtx(state) {
       if (name === 'tools') return state.tools
       return undefined
     },
+    // M10 用 ctx.inject 等 projection 服务；假 ctx 里视为「不存在」，退回内存台账
+    inject(deps, callback) {
+      try { callback(makeCtx.length ? this : this) } catch { /* 假 ctx 下忽略 */ }
+      return () => {}
+    },
     effect(fn) {
       const off = fn()
       state.effects.push(off)
@@ -177,7 +182,8 @@ test('config：远程只读放行、远程写的请求被拒绝', async () => {
   const writeRes = fakeRes()
   const args = { action: 'update', patch: { showUnknown: false } }
   await route.handler({ ...fakeReq('192.168.1.9'), ...objectWithBody(args) }, writeRes)
-  assert.equal(writeRes.statusCode, 400, '写配置在 handler 内被拒绝（信封 ok:false）')
+  // M9：错误码映射到 HTTP 状态；FORBIDDEN_REMOTE → 403（原先一律 400）
+  assert.equal(writeRes.statusCode, 403, '写配置在 handler 内被拒绝（FORBIDDEN_REMOTE → 403）')
   assert.match(writeRes.body, /FORBIDDEN_REMOTE/)
 })
 

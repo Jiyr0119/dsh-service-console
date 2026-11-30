@@ -34,11 +34,14 @@ export function classifyOwnership(
   let ledgerEntry: LedgerEntry | null = null
 
   if (cwd && ledgers.length > 0) {
-    const candidate =
-      ledgers.find(
-        (l) => l.cwd && cwd.indexOf(l.cwd) === 0 && proc.startedAt !== null && Math.abs(proc.startedAt - l.at) < LEDGER_WINDOW_MS,
-      ) ?? null
+    const inWindow = (l: LedgerEntry): boolean =>
+      Boolean(l.cwd) && cwd.indexOf(l.cwd as string) === 0 && proc.startedAt !== null && Math.abs(proc.startedAt - l.at) < LEDGER_WINDOW_MS
     const sessionId = context.sessionId ?? null
+    // 同一会话的条目优先：台账数组里外会话条目可能排在前面，直接 find 会误判成「另一会话」
+    const candidate =
+      (sessionId === null ? undefined : ledgers.find((l) => l.sessionKey === sessionId && inWindow(l))) ??
+      ledgers.find(inWindow) ??
+      null
     // 提供会话 id 时按台账的 sessionKey 收窄：另一会话的同工作区启动记录
     // （10 分钟窗口内的巧合）不得算作「本次对话」。
     const foreignSession = candidate !== null && sessionId !== null && candidate.sessionKey !== null && candidate.sessionKey !== sessionId

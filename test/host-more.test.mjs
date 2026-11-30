@@ -7,6 +7,7 @@ const { validateConfigPatch } = await import('../lib/host/config.js')
 const { SessionLedger, DEV_COMMAND_RE } = await import('../lib/host/ledger.js')
 const { stopService, restartService } = await import('../lib/host/lifecycle.js')
 const { buildSnapshot } = await import('../lib/host/service-registry.js')
+import { scanRunner } from './scan-fixtures.mjs'
 
 // ---------- config ----------
 test('validateConfigPatch 合法/非法更新', () => {
@@ -69,31 +70,13 @@ test('SessionLedger 兼容 0.1.x 旧字段名 args（跨版本不回归）', () 
 // ---------- 回归：台账命中 → 归属 conversation-confirmed + restartable ----------
 // 用假 commandRunner 合成 lsof/ps 输出，端到端验证「台账 → 归属 → 可重启」链路，
 // 这正是 0.5 以来一直静默断掉的那条。
-function lstartOf(date) {
-  const w = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()]
-  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.getMonth()]
-  const p = (n) => String(n).padStart(2, '0')
-  return `${w} ${m} ${date.getDate()} ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())} ${date.getFullYear()}`
-}
-
 test('台账命中后归属为 conversation-confirmed 且 restartable=true', async () => {
   const pid = 4321
   const cwd = '/ws/app'
-  const started = lstartOf(new Date())
-  const runner = (command) => {
-    if (command.startsWith('lsof -nP')) {
-      return { stdout: `node ${pid} jonathan 21u IPv4 0x0 0t0 TCP 127.0.0.1:3000 (LISTEN)\n`, stderr: '', code: 0 }
-    }
-    if (command.startsWith('ps -o pid=,ppid=,lstart=')) {
-      return { stdout: `${pid} 1 ${started} node server.js\n`, stderr: '', code: 0 }
-    }
-    if (command.startsWith('ps -o pid=,pgid=')) return { stdout: `${pid} ${pid}\n`, stderr: '', code: 0 }
-    if (command.startsWith('lsof -a -p')) {
-      // 真实 lsof 列：COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
-      return { stdout: `node ${pid} jonathan cwd DIR 1,4 96 12345 ${cwd}\n`, stderr: '', code: 0 }
-    }
-    return { stdout: '', stderr: '', code: 0 }
-  }
+  // 进程启动时间就是「现在」，落在台账的 10 分钟窗口内
+  const runner = scanRunner([
+    { pid, command: 'node server.js', ppid: 1, pgid: pid, cwd, startedAt: new Date(), listeners: [{ host: '127.0.0.1', port: 3000 }] },
+  ])
   const ledger = new SessionLedger()
   ledger.observe(rc5ToolExecution('npm run dev', cwd))
   const snap = await buildSnapshot(ledger.list, [], runner)
@@ -174,29 +157,10 @@ test('restartService RESTART_UNSAFE：无启动描述拒绝', async () => {
 })
 
 // ---------- service-registry（fake shell） ----------
-const LSOF = [
-  'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME',
-  'node 1111 jonathan 12u IPv4 0x1 0t0 TCP 127.0.0.1:9001 (LISTEN)',
-  'node 1111 jonathan 13u IPv6 0x2 0t0 TCP 127.0.0.1:9002 (LISTEN)',
-  'python3 2222 jonathan 3u IPv4 0x3 0t0 TCP *:9003 (LISTEN)',
-].join('\n')
-const PS_DETAIL = '1111 999 Mon Aug 17 10:00:00 2026 node server.js\n2222 999 Mon Aug 17 10:00:00 2026 python3 -m http.server 9003\n'
-const PS_PGID = '1111 999\n2222 999\n'
-const CWD = [
-  'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME',
-  'node 1111 jonathan cwd DIR 1,7 160 1 /ws/app',
-  'python3 2222 jonathan cwd DIR 1,7 160 1 /ws/app',
-].join('\n')
-
-function fakeRunner() {
-  return (command) => {
-    const out = command.startsWith('lsof -nP -iTCP -sTCP:LISTEN') ? LSOF
-      : command.startsWith('ps -o pid=,ppid=') ? PS_DETAIL
-        : command.startsWith('ps -o pid=,pgid=') ? PS_PGID
-          : command.startsWith('lsof -a -p') ? CWD : ''
-    return { stdout: out, stderr: '', code: 0 }
-  }
-}
+const fakeRunner = () => scanRunner([
+  { pid: 1111, command: 'node server.js', ppid: 999, pgid: 999, cwd: '/ws/app', listeners: [{ host: '127.0.0.1', port: 9001 }, { host: '127.0.0.1', port: 9002 }] },
+  { pid: 2222, command: 'python3 -m http.server 9003', ppid: 999, pgid: 999, cwd: '/ws/app', listeners: [{ host: '*', port: 9003 }] },
+])
 
 test('buildSnapshot 多端口聚合 + fingerprint 稳定', async () => {
   const s1 = await buildSnapshot([], [], fakeRunner())
@@ -241,4 +205,58 @@ test('classifyOwnership：未提供 sessionId 时保持既有启发式（向后�
   const proc = { cwd: '/ws/app', command: 'node server.js', startedAt: Date.now() }
   const r = classifyOwnership(proc, [ledgerEntryFor('/ws/app', 'sess_other')], [])
   assert.equal(r.ownership, 'conversation-confirmed', '旧调用方（无会话身份）行为不变')
+})
+
+// ---------- M8：配置 schema 与合并顺序 ----------
+const { normalizeConfig, DEFAULT_CONFIG } = await import('../lib/host/config.js')
+
+test('normalizeConfig：schema 默认 ← 组合行（基线）← UI 文件（用户显式覆盖）', () => {
+  const merged = normalizeConfig({ showUnknown: false, refreshInterval: 10000 }, { refreshInterval: 30000 })
+  assert.equal(merged.showUnknown, false, 'UI 文件覆盖生效')
+  assert.equal(merged.refreshInterval, 10000, 'UI 文件压过组合行（否则文件永远不可达）')
+  assert.equal(merged.forceKill, DEFAULT_CONFIG.forceKill, '未指定用 schema 默认')
+  // 只有组合行时，组合行生效
+  const rowOnly = normalizeConfig({}, { refreshInterval: 30000 })
+  assert.equal(rowOnly.refreshInterval, 30000)
+})
+
+test('normalizeConfig：非法值被 schema 拒绝 → 退回默认（不抛）', () => {
+  const merged = normalizeConfig({ gracefulTimeout: 5, defaultScope: 'nope' })
+  assert.equal(merged.gracefulTimeout, DEFAULT_CONFIG.gracefulTimeout)
+  assert.equal(merged.defaultScope, DEFAULT_CONFIG.defaultScope)
+})
+
+test('normalizeConfig：非离散 refreshInterval 归一为默认档', () => {
+  assert.equal(normalizeConfig({ refreshInterval: 1234 }).refreshInterval, DEFAULT_CONFIG.refreshInterval)
+  assert.equal(normalizeConfig({ refreshInterval: 30000 }).refreshInterval, 30000)
+})
+
+test('validateConfigPatch：未知键与越界值都被拒绝，合法补丁通过 schema', () => {
+  assert.equal(validateConfigPatch({ nope: 1 }).ok, false)
+  assert.equal(validateConfigPatch({ gracefulTimeout: 999 }).ok, false)
+  assert.equal(validateConfigPatch({ forceKill: true }).ok, true)
+  assert.equal(validateConfigPatch({ defaultScope: 'machine' }).ok, true)
+  assert.equal(validateConfigPatch({ defaultScope: 'galaxy' }).ok, false)
+})
+
+// ---------- M9：扫描失败 → 结构化错误码（不是「0 个服务」） ----------
+test('buildSnapshot：监听扫描失败时带 scanError，且不伪装成空列表', async () => {
+  const failing = (command) => (
+    command.startsWith('lsof -nP')
+      ? { stdout: '', stderr: 'lsof: Operation not permitted', code: 1 }
+      : { stdout: '', stderr: '', code: 0 }
+  )
+  const snap = await buildSnapshot([], [], failing)
+  assert.equal(snap.services.length, 0)
+  assert.ok(snap.scanError, '必须有 scanError')
+  assert.equal(snap.scanError.code, 'PERMISSION_DENIED', 'stderr 表明权限被拒 → 精确分类')
+  assert.match(snap.scanError.message, /permission/i)
+})
+
+test('buildSnapshot：取消/超时（code 125）→ SCAN_TIMEOUT', async () => {
+  const aborted = (command) => (command.startsWith('lsof -nP')
+    ? { stdout: '', stderr: '', code: 125 }
+    : { stdout: '', stderr: '', code: 0 })
+  const snap = await buildSnapshot([], [], aborted)
+  assert.equal(snap.scanError?.code, 'SCAN_TIMEOUT')
 })

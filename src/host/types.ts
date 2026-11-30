@@ -38,6 +38,8 @@ export interface Snapshot {
   services: Service[]
   partialWarnings: string[]
   ledgerCount: number
+  /** 监听扫描失败时的结构化错误（缺省表示成功） */
+  scanError?: { code: 'SCAN_TIMEOUT' | 'SCAN_FAILED' | 'PERMISSION_DENIED'; message: string } | null
 }
 
 export interface ApiResult<T = unknown> {
@@ -61,6 +63,10 @@ export interface Config {
   showUnknown: boolean
   forceKill: boolean
   autoCleanup: boolean
+  /** 一次扫描请求的预算（毫秒） */
+  scanTimeoutMs: number
+  /** 单条宿主命令的预算（毫秒） */
+  commandTimeoutMs: number
 }
 
 export interface ActionRecord {

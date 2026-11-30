@@ -38,7 +38,7 @@ const HOME_DIR = process.env.DSH_SC_SMOKE_HOME || join(tmpdir(), 'dsh-sc-gui-smo
 const PROFILE_DIR = join(HOME_DIR, 'profiles', PROFILE)
 const ARTIFACTS = join(REPO, 'test-artifacts', 'gui-smoke')
 const DSH = process.env.DSH_BIN || 'dsh'
-const CHILD_ENV = { ...process.env, DSH_HOME: HOME_DIR }
+const CHILD_ENV = { ...process.env, DSH_HOME: HOME_DIR, DSH_SC_DEBUG: '1' }
 const KEEP = process.argv.includes('--keep')
 const HEADED = process.argv.includes('--headed')
 const EXPLORE = process.argv.includes('--explore')
@@ -218,11 +218,13 @@ async function main() {
       return
     }
 
-    // 1) 插件激活：无激活告警
+    // 1) 插件激活：无激活告警 + M10 台账 projection 真的注册上了（不是静默降级）
     try {
       assert(!/did not activate/.test(log()), 'composition reports an entry that did not activate')
-      pass('插件在 web profile 上激活')
-    } catch (e) { fail('插件在 web profile 上激活', e.message) }
+      assert(!/ledger projection unavailable/.test(log()), 'ledger projection failed to register')
+      assert(/ledger projection registered/.test(log()), 'ledger projection did not register (silent fallback)')
+      pass('插件激活 + 台账 projection 注册')
+    } catch (e) { fail('插件激活 + 台账 projection 注册', e.message) }
 
     // 2) 新建会话（header 入口是 session 作用域 slot，launcher 首屏不渲染）
     const body = page.locator('[data-dsh-sc="panel"]')
