@@ -19,6 +19,15 @@ export declare const PT_DICT: {
     'svc.restartable': string;
     'dock.pill': string;
     'dock.open': string;
+    'dock.title': string;
+    'dock.summary': string;
+    'dock.openShort': string;
+    'dock.confirmGroup': string;
+    'dock.stopConfirm': string;
+    'dock.restartConfirm': string;
+    'dock.stopped': string;
+    'dock.restarted': string;
+    'dock.failed': string;
     'svc.ports': string;
     'svc.pid': string;
     'svc.command': string;

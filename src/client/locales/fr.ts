@@ -3,7 +3,7 @@ import type { ConsoleKey } from '../dictionaries'
 
 export const FR_DICT = {
   'plugin.name': 'Console des services',
-  'panel.title': 'Service Console',
+  'panel.title': 'Console des services',
   'panel.subtitle': 'Services en écoute sur cette machine',
 
   'entry.label': 'Services',
@@ -26,6 +26,15 @@ export const FR_DICT = {
   'svc.restartable': 'redémarrable',
   'dock.pill': '{n} service(s) de cette conversation',
   'dock.open': 'Ouvrir la console des services',
+  'dock.title': "Services d'arrière-plan",
+  'dock.summary': '{n} en cours',
+  'dock.openShort': 'Console',
+  'dock.confirmGroup': "Confirmer l'action",
+  'dock.stopConfirm': 'Arrêter {name} ?',
+  'dock.restartConfirm': 'Redémarrer {name} ?',
+  'dock.stopped': '{name} arrêté',
+  'dock.restarted': '{name} redémarré',
+  'dock.failed': "Échec de l'opération : {message}",
   'svc.ports': 'Ports',
   'svc.pid': 'pid',
   'svc.command': 'Commande',

@@ -1,1 +1,1 @@
-![Service Console in the DSH web UI: the right-Sidebar tab lists local services with ownership badges, a composer pill above the input, and a chat card from the model's service_list tool](preview.svg)
+![Service Console in the DSH web UI: the right-Sidebar tab lists local services with ownership badges, a Background services panel above the input, and a chat card from the model's service_list tool](preview.svg)

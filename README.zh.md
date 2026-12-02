@@ -44,7 +44,7 @@ dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 
 - 右侧栏 **Start 页的卡片**（`Service Console`）；
 - **`⌘⇧S`**（macOS；Windows Web 为 `Ctrl+Shift+S`，可在 DSH 快捷键设置里改键）；
-- 本会话有归属服务时的 **composer 常驻 pill**；
+- 本会话有归属服务时，输入框上方的 **「后台服务」面板**：直接列出本会话启动的服务，行内停止/重启不经过模型；
 - 模型列出服务时的 **`service_list` 聊天卡片**。
 
 会话头部不再保留常驻入口：那一行与官方插件的胶囊共用，而控制台本来就只隔一个 tab。
@@ -71,7 +71,7 @@ dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 ## 文档
 
 - [使用指南](docs/user-guide.zh.md) · [兼容矩阵](docs/compatibility.zh.md) · [故障排查](docs/troubleshooting.zh.md)
-- [三种入口：右侧栏标签 / 常驻 pill / 聊天卡片](docs/DETAIL.zh.md)
+- [四种形态：右侧栏标签 / 后台服务面板 / 聊天卡片 / 快捷键](docs/DETAIL.zh.md)
 
 ## 开发
 

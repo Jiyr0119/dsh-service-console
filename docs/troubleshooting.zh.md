@@ -31,3 +31,19 @@ DSH 控制台端口、插件宿主进程、系统进程（launchd/systemd/Window
 ## 远程访问时按钮点了报错
 
 变更类路由只接受本机回环来源，非本机调用会返回 `FORBIDDEN_REMOTE`（界面显示「非本机来源：只读」）。把 DSH Web 暴露到网络接口时，控制台是只读的——这是防止远程杀掉本机进程的安全设计。
+
+## 界面全是英文（中文用户）
+
+本插件的文案跟随 **DSH 全局语言**，不单独保存语言偏好。若整个 DSH（菜单、设置、其他插件）都是英文：
+
+1. 在 **设置 → 通用 → 语言** 里选「中文」；或
+2. 在 profile 的 `cordis.patch.yml` 固定：
+
+```yaml
+- id: locale
+  name: "@deepseek-ai/dsh-client-locale"
+  config:
+    preference: zh
+```
+
+改完重启 DSH（或等配置热更新）。若只有本插件是英文、DSH 其余部分是中文，那才是插件词典问题，请附截图反馈。

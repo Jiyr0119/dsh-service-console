@@ -219,3 +219,209 @@
 @media (prefers-reduced-motion: reduce) {
   .console *, .console *::before, .console *::after { transition: none !important; animation: none !important; }
 }
+
+/* =====================================================================
+   会话「后台服务」dock（conversation.input.dock）
+   视觉对齐平台 TodoPanel / QueueDock：菜单表面 + 大圆角 + 上浮阴影，
+   宽度扣掉 composer 的侧边留白与 dock inset，与输入卡片同轴。
+   ===================================================================== */
+.dock {
+  box-sizing: border-box;
+  flex: none;
+  overflow: hidden;
+  margin: 0 auto;
+  width: calc(
+    100% -
+    var(--dsh-composer-side-clearance) -
+    var(--dsh-composer-side-clearance) -
+    var(--dsh-composer-dock-inset) -
+    var(--dsh-composer-dock-inset) -
+    var(--dsh-composer-dock-inset) -
+    var(--dsh-composer-dock-inset)
+  );
+  max-width: calc(
+    var(--dsh-composer-card-max-width) -
+    var(--dsh-composer-dock-inset) -
+    var(--dsh-composer-dock-inset) -
+    var(--dsh-composer-dock-inset) -
+    var(--dsh-composer-dock-inset)
+  );
+  border: 0;
+  border-radius: var(--dsw-radius-lg, 12px);
+  background: var(--dsw-specific-menu, rgba(40, 40, 40, .92));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(12px));
+  box-shadow: var(--dsw-elevation-panel, 0 8px 24px rgba(0, 0, 0, .24));
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  color: var(--dsw-alias-label-primary, #e8e8e8);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.dockHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 10px;
+}
+.dockToggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dockToggle:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, .12)); }
+.dockToggle:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6); outline-offset: 1px; }
+.dockLead {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--dsw-alias-label-tertiary, #9a9a9a);
+}
+.dockTitle {
+  flex: none;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 22px;
+}
+.dockSummary {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary, #9a9a9a);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dockPorts {
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary, #b0b3ba);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.dockChevron { flex: none; color: var(--dsw-alias-label-tertiary, #9a9a9a); }
+.dockOpen {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #9a9a9a);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.dockOpen:hover {
+  color: var(--dsw-alias-label-primary, #e8e8e8);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, .12));
+}
+.dockOpen:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6); outline-offset: -2px; }
+.dockList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0 6px 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+.dockRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  color: var(--dsw-alias-label-secondary, #b0b3ba);
+}
+.dockRow:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, .08)); }
+.dockName {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary, #e8e8e8);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dockMeta {
+  flex: none;
+  max-width: 34%;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary, #9a9a9a);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dockSpacer { flex: 1 1 auto; min-width: 4px; }
+.dockActions { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.dockAct,
+.dockBtn,
+.dockBtnPrimary {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, .3));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #9a9a9a);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+.dockAct:hover,
+.dockBtn:hover {
+  color: var(--dsw-alias-label-primary, #e8e8e8);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, .12));
+}
+.dockBtnPrimary {
+  border-color: var(--dsw-alias-state-business-primary, #4176e6);
+  background: var(--dsw-alias-state-business-primary, #4176e6);
+  color: #fff;
+}
+.dockBtnPrimary:hover { filter: brightness(1.08); }
+.dockAct:focus-visible,
+.dockBtn:focus-visible,
+.dockBtnPrimary:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline-offset: -2px;
+}
+.dockBtn:disabled,
+.dockBtnPrimary:disabled { opacity: .55; cursor: default; }
+.dockConfirm { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.dockConfirmTxt {
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary, #b0b3ba);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dockNotice {
+  margin: 0 12px 6px;
+  padding: 1px 0 1px 8px;
+  border-left: 2px solid var(--dsw-alias-state-error-primary, #e5484d);
+  color: var(--dsw-alias-label-secondary, #b0b3ba);
+  font-size: 11.5px;
+}
+.dockNotice[data-ok] { border-left-color: var(--dsw-alias-state-success-primary, #55d187); }
+@media (prefers-reduced-motion: reduce) { .dock * { transition: none !important; } }

@@ -130,6 +130,37 @@ test('selectSessionServices：只保留 conversation-confirmed，坏行丢弃', 
   assert.equal(rows[1].ports, '', 'listeners 非数组 → 空端口')
 })
 
+test('selectSessionServices：dock 行携带 pid / restartable / 本地 URL', async () => {
+  const { selectSessionServices } = await import('../lib/client/service-list-view.js')
+  const [row] = selectSessionServices([
+    {
+      id: 's1', name: 'vite', pid: 4321, ownership: 'conversation-confirmed',
+      protected: false, restartable: true,
+      listeners: [{ port: 5173 }, { port: 5174 }],
+    },
+  ])
+  assert.equal(row.pid, 4321)
+  assert.equal(row.restartable, true)
+  assert.equal(row.url, 'http://localhost:5173', '取第一个端口生成可点地址')
+  assert.equal(row.ports, '5173, 5174')
+
+  const [bad] = selectSessionServices([
+    { id: 's2', name: 'x', ownership: 'conversation-confirmed', listeners: [] },
+  ])
+  assert.equal(bad.restartable, false, '缺 restartable 保守为 false')
+  assert.equal(bad.url, null, '无端口不生成 URL')
+  assert.equal(bad.pid, 0)
+})
+
+test('selectSessionServices：行数有上限（防止超大快照撑爆输入区）', async () => {
+  const { selectSessionServices, MAX_DOCK_ROWS } = await import('../lib/client/service-list-view.js')
+  const many = Array.from({ length: 50 }, (_, i) => ({
+    id: 's' + i, name: 'n' + i, ownership: 'conversation-confirmed', listeners: [{ port: 6000 + i }],
+  }))
+  assert.equal(selectSessionServices(many).length, MAX_DOCK_ROWS)
+  assert.ok(MAX_DOCK_ROWS <= 20)
+})
+
 test('summarizeSessionServices：计数 + 端口去重（≤4）+ 无会话服务时为 0', async () => {
   const { summarizeSessionServices } = await import('../lib/client/service-list-view.js')
   assert.deepEqual(summarizeSessionServices([]), { count: 0, ports: '' })

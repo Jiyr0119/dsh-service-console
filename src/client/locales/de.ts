@@ -3,7 +3,7 @@ import type { ConsoleKey } from '../dictionaries'
 
 export const DE_DICT = {
   'plugin.name': 'Dienstkonsole',
-  'panel.title': 'Service Console',
+  'panel.title': 'Dienstkonsole',
   'panel.subtitle': 'Dienste, die auf dieser Maschine lauschen',
 
   'entry.label': 'Dienste',
@@ -26,6 +26,15 @@ export const DE_DICT = {
   'svc.restartable': 'neustartbar',
   'dock.pill': '{n} Dienst(e) dieses Chats',
   'dock.open': 'Dienstkonsole öffnen',
+  'dock.title': 'Hintergrunddienste',
+  'dock.summary': '{n} aktiv',
+  'dock.openShort': 'Konsole',
+  'dock.confirmGroup': 'Aktion bestätigen',
+  'dock.stopConfirm': '{name} beenden?',
+  'dock.restartConfirm': '{name} neu starten?',
+  'dock.stopped': '{name} beendet',
+  'dock.restarted': '{name} neu gestartet',
+  'dock.failed': 'Aktion fehlgeschlagen: {message}',
   'svc.ports': 'Ports',
   'svc.pid': 'pid',
   'svc.command': 'Befehl',

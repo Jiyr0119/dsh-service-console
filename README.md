@@ -42,7 +42,7 @@ Then refresh the DSH web UI. The console is a **right-Sidebar tab**; open it fro
 
 - the **Start card** in the right Sidebar (`Service Console`),
 - the **`⌘⇧S`** shortcut (macOS; `Ctrl+Shift+S` on Windows Web; rebindable in DSH's shortcut settings),
-- the **composer pill** while this chat has attributed services,
+- the **“Background services” panel** above the composer once this chat has attributed services — stop/restart inline without a model turn,
 - or the **`service_list` chat card** when the model lists services.
 
 The conversation header no longer carries a permanent entry: it shares that row with the shipped plugin capsules and the console is already one tab away.
@@ -69,7 +69,7 @@ The preview shows the console as a right-Sidebar tab: the scope filter, search, 
 ## Docs
 
 - [User guide](docs/user-guide.zh.md) · [兼容矩阵](docs/compatibility.zh.md) · [故障排查](docs/troubleshooting.zh.md)
-- [Right-Sidebar tab / composer pill / chat card: the three entry points](docs/DETAIL.md)
+- [Four surfaces: sidebar tab / background-services panel / chat card / shortcut](docs/DETAIL.md)
 
 ## Development
 

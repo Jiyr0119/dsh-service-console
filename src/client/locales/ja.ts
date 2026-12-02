@@ -7,7 +7,7 @@ import type { ConsoleKey } from '../dictionaries'
 
 export const JA_DICT = {
   'plugin.name': 'サービスコンソール',
-  'panel.title': 'Service Console',
+  'panel.title': 'サービスコンソール',
   'panel.subtitle': 'このマシンで待ち受け中のサービス',
 
   'entry.label': 'サービス',
@@ -30,6 +30,15 @@ export const JA_DICT = {
   'svc.restartable': '再起動可能',
   'dock.pill': 'このチャットのサービス {n} 件',
   'dock.open': 'サービスコンソールを開く',
+  'dock.title': 'バックグラウンドサービス',
+  'dock.summary': '{n} 件実行中',
+  'dock.openShort': 'コンソール',
+  'dock.confirmGroup': '操作の確認',
+  'dock.stopConfirm': '{name} を停止しますか？',
+  'dock.restartConfirm': '{name} を再起動しますか？',
+  'dock.stopped': '{name} を停止しました',
+  'dock.restarted': '{name} を再起動しました',
+  'dock.failed': '操作に失敗しました：{message}',
   'svc.ports': 'ポート',
   'svc.pid': 'pid',
   'svc.command': 'コマンド',

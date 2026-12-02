@@ -190,13 +190,23 @@ export function canControlService(row: ServiceListRow): boolean {
 //  M3：composer 常驻 pill 的选择逻辑（纯函数，供单测覆盖，组件只做渲染）
 // =====================================================================
 
-/** 扫描接口返回的服务行（只取 pill 需要的字段） */
+/** 会话 dock 一次最多展示多少行（扫描结果再大也只渲染这些，防止撑爆输入区） */
+export const MAX_DOCK_ROWS = 20
+
+/** 扫描接口返回的服务行（会话 dock / 旧 pill 共用） */
 export interface ScanServiceLike {
   id: string
   name: string
   ownership: Ownership
   protected: boolean
+  /** 逗号分隔端口 */
   ports: string
+  /** 进程 pid（缺失为 0，仅用于展示） */
+  pid: number
+  /** 是否具备安全重启条件（宿主台账里有启动命令） */
+  restartable: boolean
+  /** 可打开的本地 URL（有端口时按 localhost 生成；没有端口为 null） */
+  url: string | null
 }
 
 export interface SessionPillModel {
@@ -230,13 +240,20 @@ export function selectSessionServices(services: unknown): ScanServiceLike[] {
       })
       .filter((p) => p !== '')
       .join(', ')
+    const firstPort = ports.split(',')[0]?.trim() ?? ''
     rows.push({
       id,
       name: typeof raw.name === 'string' && raw.name !== '' ? raw.name.slice(0, 200) : id,
       ownership: 'conversation-confirmed',
       protected: raw.protected === true,
       ports,
+      pid: typeof raw.pid === 'number' && Number.isFinite(raw.pid) ? raw.pid : 0,
+      // 只认宿主明确给出的 restartable；缺失/坏形状一律保守为 false（不提供重启入口）
+      restartable: raw.restartable === true,
+      // 端口是本机监听扫描出来的；localhost 一定指向本机，跳转安全且语言无关
+      url: firstPort === '' ? null : 'http://localhost:' + firstPort,
     })
+    if (rows.length >= MAX_DOCK_ROWS) break
   }
   return rows
 }

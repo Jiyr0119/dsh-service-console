@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.13.0 (2026-12-02)
+
+**0.13.0 = 对话内后台服务**：把 composer 常驻 pill 升级为输入框上方的会话级「后台服务」面板——本会话启动的服务直接列在对话里，行内停止/重启走 Host 路由，**不产生模型回合、不消耗 token**；同时修正中文界面里插件标题仍显示英文的问题，并补上 zh 下的真实 GUI 门禁。
+
+### 会话后台服务面板（`conversation.input.dock`）
+
+- 注册位置从 `conversation.composer.dock`（输入卡片内的胶囊）迁到 `conversation.input.dock`（输入框正上方、与平台 TodoPanel / QueueDock 同层的会话面板），视觉与宽度对齐平台 composer dock。
+- 折叠态：`后台服务 · 2 个运行中 · :5173 :3000`，无本会话服务时渲染 `null`（不占位、不抢焦点）。
+- 展开态：逐行显示服务名、端口、pid；行内 **停止 / 重启**（重启仍需宿主 `restartable`），受保护目标只读，二次确认；操作后立即重扫，服务消失即行消失。
+- **不经过模型**：停止/重启直接 `POST /dsh-sc/api/services/{stop,restart}`，不触发 tool call、不写会话日志、不消耗 token。
+- 轮询：展开 10s / 折叠 30s，页面隐藏跳过、回到前台立即补扫；会话切换清空并重扫。
+- 无障碍：`aria-expanded`/`aria-controls`、确认组 `role="group"`、操作结果 `role="status"`、按钮带服务名的可访问名、焦点可见。
+
+### i18n
+
+- `panel.title` 按 8 种语言本地化（zh 由 `Service Console` 改为 **服务控制台**，ja/es/fr/de/ru/pt 同步），不再出现「中文界面 + 英文标签标题」。
+- 新增 dock 词典键（title/summary/confirm/stopped/restarted/failed）8 语言齐全，占位符一致由既有单测锁定。
+- 说明：整界面英文的根因通常是 **DSH 全局 locale**（Settings → General → Language 或 profile 的 `locale.preference`），不是本插件词典；本仓库不改变宿主语言。
+
+### 验证
+
+- typecheck 0 错、build 0 错、单测 **96/96**。
+- GUI 门禁升级为 **11/11**：浏览器 locale 切到 zh-CN，断言标签标题为「服务控制台」；新增 dock 场景（拦截 Host 路由注入两条会话服务）验证展开、行内停止、行消失，且过程中没有模型调用。
+- 仍未真机验证：真实台账驱动的 dock 行为（隔离 home 无模型凭据）、桌面端 Electron 的全局语言设置（属宿主设置）。
+
 ## 0.12.0 (2026-11-30)
 
 **0.12.0 = 入口收敛**：去掉会话头部的常驻「服务」按钮——它和官方插件的胶囊挤在同一行，而控制台本身已经是右侧栏 tab；改为「侧栏 Start 卡片 + `⌘⇧S` 快捷键」两个稳定入口，pill 与聊天卡片保持不变。

@@ -162,7 +162,8 @@ async function main() {
   try {
     console.log('[gui-smoke] 4/4 浏览器验证')
     browser = await chromium.launch({ headless: !HEADED })
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    // zh-CN：GUI 门禁同时验证插件 i18n（词典注册 + 标题/面板中文化）
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
     const consoleErrors = []
     page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()) })
     page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message))
@@ -315,7 +316,9 @@ async function main() {
       await title.waitFor({ state: 'visible', timeout: 10_000 })
       const titleText = (await title.textContent()) ?? ''
       assert(titleText.trim().length > 0, 'title seat rendered empty text')
-      pass('title seat 渲染标签芯片', titleText.trim().slice(0, 40))
+      // i18n 门禁：zh-CN 下标题必须是中文，不能回显键名、也不能退回英文
+      assert(titleText.includes('服务控制台'), `title seat not localized: ${titleText}`)
+      pass('title seat 渲染标签芯片（zh：服务控制台）', titleText.trim().slice(0, 40))
     } catch (e) {
       await page.screenshot({ path: join(ARTIFACTS, 'title-failed.png') })
       fail('title seat 渲染标签芯片', e.message)
@@ -348,7 +351,53 @@ async function main() {
       throw e
     }
 
-    // 7) console 无错误（过滤已知噪音）
+    // 7) 会话「后台服务」dock：注入假扫描结果，验证「对话内直接停服务」链路
+    //    真机里这些行来自台账（本会话启动的服务）；隔离 home 没有模型凭据，
+    //    因此这里拦截 Host 路由，只验证 UI/交互/i18n，不验证归属推断（单测覆盖）。
+    try {
+      let stopped = false
+      const fake = [
+        { id: 'smoke-1', name: 'vite-dev', pid: 4242, ownership: 'conversation-confirmed', protected: false, restartable: true, listeners: [{ host: '127.0.0.1', port: 5173, protocol: 'tcp' }] },
+        { id: 'smoke-2', name: 'api-server', pid: 4343, ownership: 'conversation-confirmed', protected: false, restartable: false, listeners: [{ host: '127.0.0.1', port: 3000, protocol: 'tcp' }] },
+        { id: 'smoke-3', name: 'other', pid: 4444, ownership: 'workspace-inferred', protected: false, restartable: false, listeners: [{ host: '127.0.0.1', port: 8080, protocol: 'tcp' }] },
+      ]
+      await page.route('**/dsh-sc/api/services/scan', async (route) => {
+        const services = fake.filter((svc) => !(stopped && svc.id === 'smoke-1'))
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, data: { scannedAt: Date.now(), count: services.length, services, partialWarnings: [], ledgerCount: services.length } }),
+        })
+      })
+      await page.route('**/dsh-sc/api/services/stop', async (route) => {
+        stopped = true
+        await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, data: { result: 'stopped' } }) })
+      })
+
+      // dock 自身的定时器不等人：触发一次 visibilitychange 让它立即重扫
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      const dock = page.locator('[data-dsh-sc="dock"]').first()
+      await dock.waitFor({ state: 'visible', timeout: 20_000 })
+      const dockText = (await dock.innerText()) ?? ''
+      assert(dockText.includes('后台服务'), `dock not localized: ${dockText.slice(0, 60)}`)
+      assert((await page.locator('[data-dsh-sc="dock-row"]').count()) === 0, 'collapsed dock should not render rows')
+
+      await dock.locator('button[aria-expanded]').first().click()
+      const rows = page.locator('[data-dsh-sc="dock-row"]')
+      await page.waitForFunction(() => document.querySelectorAll('[data-dsh-sc="dock-row"]').length === 2, { timeout: 10_000 })
+      assert((await rows.count()) === 2, 'dock should list only conversation-confirmed services')
+
+      await rows.first().getByRole('button', { name: /停止/ }).click()
+      await page.locator('[data-dsh-sc="dock"] [role="group"]').getByRole('button', { name: '确认', exact: true }).click()
+      await page.waitForFunction(() => document.querySelectorAll('[data-dsh-sc="dock-row"]').length === 1, { timeout: 15_000 })
+      pass('会话后台服务 dock：展开 / 停止（不经模型）', 'rows 2 → 1')
+      await page.screenshot({ path: join(ARTIFACTS, 'service-dock.png') })
+    } catch (e) {
+      await page.screenshot({ path: join(ARTIFACTS, 'dock-failed.png') })
+      fail('会话后台服务 dock', e.message)
+      throw e
+    }
+
+    // 8) console 无错误（过滤已知噪音）
     const NOISE = [/favicon/i, /ResizeObserver loop/i, /Download the React DevTools/i, /Failed to load resource/i]
     const critical = consoleErrors.filter((t) => !NOISE.some((re) => re.test(t)))
     if (critical.length === 0) pass('无 console error / 未捕获异常')

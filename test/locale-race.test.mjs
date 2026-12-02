@@ -104,7 +104,7 @@ test('attachLocale：桌面 locale 晚到（IPC 之后才 provide）仍完成注
   await sleep(120)
   assert.ok(ref.t, 'locale 就绪后必须完成绑定（0.7.1 一次性 get 会永久跳过）')
   assert.equal(ref.t('entry.label'), '服务', '不得回显原始键 entry.label')
-  assert.equal(ref.t('panel.title'), 'Service Console')
+  assert.equal(ref.t('panel.title'), '服务控制台')
   assert.equal(ref.t('status.done', { n: 3 }), '3 项服务', '变量插值走词典模板')
 })
 

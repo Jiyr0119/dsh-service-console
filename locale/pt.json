@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Console de serviços",
-    "description": "Descobre as portas TCP à escuta nesta máquina, atribui cada serviço a uma conversa, área de trabalho ou à máquina, e para ou reinicia servidores locais em segurança. Mostra-se como separador da barra lateral direita, pill sobre o compositor e cartão do service_list.",
+    "description": "Detecta as portas TCP em escuta nesta máquina, atribui cada serviço a uma conversa, área de trabalho ou à máquina e para ou reinicia servidores locais com segurança. Exibido como aba da barra lateral direita, painel «Serviços em segundo plano» na conversa e cartão da ferramenta service_list.",
     "detail": "docs/DETAIL.md"
   }
 }

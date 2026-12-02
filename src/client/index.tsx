@@ -30,7 +30,7 @@ import {
   bindTimer,
 } from './ServiceConsole'
 import { ServiceListCard } from './ServiceListCard'
-import { ServiceDockPill, bindDockTimer } from './ServiceDockPill'
+import { ServiceDock, bindDockTimer } from './ServiceDock'
 import { attachLocale, type Translate } from './i18n'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
 import { JA_DICT } from './locales/ja'
@@ -349,23 +349,25 @@ export default {
       'service-console: service_list card',
     )
 
-    // ---------- composer 常驻 pill（conversation.composer.dock，仅本会话有归属服务时出现） ----------
+    // ---------- 会话「后台服务」dock（conversation.input.dock） ----------
+    // 输入框正上方的会话级面板：列出本会话启动的服务，行内停止/重启直连 Host
+    // 路由（不产生模型回合、不消耗 token）。无本会话服务时渲染 null，不占位。
     ctx.effect(
-      () => registerSafely('dock pill', () =>
-        ctx.slots.inject('conversation.composer.dock', () =>
+      () => registerSafely('service dock', () =>
+        ctx.slots.inject('conversation.input.dock', () =>
           ctx.slots.register(
             {
-              name: 'conversation.composer.dock',
+              name: 'conversation.input.dock',
               id: 'dsh-service-console',
-              order: 40,
+              order: 10,
               locale: NS,
               inject: (sessionId) => ({ sessionId: String(sessionId) }),
             },
-            ServiceDockPill,
+            ServiceDock,
           ),
         ),
       ),
-      'service-console: dock pill',
+      'service-console: service dock',
     )
 
     // ---------- 设置页导航图标（rc.5 settings.section.icon：按 section id 对齐） ----------

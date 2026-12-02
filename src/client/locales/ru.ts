@@ -3,7 +3,7 @@ import type { ConsoleKey } from '../dictionaries'
 
 export const RU_DICT = {
   'plugin.name': 'Консоль сервисов',
-  'panel.title': 'Service Console',
+  'panel.title': 'Консоль сервисов',
   'panel.subtitle': 'Сервисы, слушающие на этой машине',
 
   'entry.label': 'Сервисы',
@@ -26,6 +26,15 @@ export const RU_DICT = {
   'svc.restartable': 'перезапускаемый',
   'dock.pill': 'Сервисов в этом чате: {n}',
   'dock.open': 'Открыть консоль сервисов',
+  'dock.title': 'Фоновые сервисы',
+  'dock.summary': '{n} работает',
+  'dock.openShort': 'Консоль',
+  'dock.confirmGroup': 'Подтверждение действия',
+  'dock.stopConfirm': 'Остановить {name}?',
+  'dock.restartConfirm': 'Перезапустить {name}?',
+  'dock.stopped': '{name} остановлен',
+  'dock.restarted': '{name} перезапущен',
+  'dock.failed': 'Ошибка: {message}',
   'svc.ports': 'Порты',
   'svc.pid': 'pid',
   'svc.command': 'Команда',

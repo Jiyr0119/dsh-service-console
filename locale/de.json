@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Dienstkonsole",
-    "description": "Erkennt lauschende TCP-Ports auf dieser Maschine, ordnet jeden Dienst einem Chat, Arbeitsbereich oder der Maschine zu und stoppt bzw. startet lokale Entwicklungsserver sicher. Erscheint als Tab in der rechten Seitenleiste, als Pill über dem Eingabefeld und als Karte des service_list-Tools.",
+    "description": "Erkennt lauschende TCP-Ports auf dieser Maschine, ordnet jeden Dienst einem Gespräch, Arbeitsbereich oder der Maschine zu und beendet oder startet lokale Dev-Server sicher neu. Als Tab in der rechten Seitenleiste, als „Hintergrunddienste“-Panel im Gespräch und als Karte für das service_list-Tool.",
     "detail": "docs/DETAIL.md"
   }
 }

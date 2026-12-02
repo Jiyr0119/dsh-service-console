@@ -64,13 +64,22 @@ export declare function projectServiceListMeta(meta: unknown): ServiceListViewMo
 export declare function serviceListPorts(model: ServiceListViewModel): string;
 /** 行是否可执行生命周期操作（与面板同一判定：受保护目标只读） */
 export declare function canControlService(row: ServiceListRow): boolean;
-/** 扫描接口返回的服务行（只取 pill 需要的字段） */
+/** 会话 dock 一次最多展示多少行（扫描结果再大也只渲染这些，防止撑爆输入区） */
+export declare const MAX_DOCK_ROWS = 20;
+/** 扫描接口返回的服务行（会话 dock / 旧 pill 共用） */
 export interface ScanServiceLike {
     id: string;
     name: string;
     ownership: Ownership;
     protected: boolean;
+    /** 逗号分隔端口 */
     ports: string;
+    /** 进程 pid（缺失为 0，仅用于展示） */
+    pid: number;
+    /** 是否具备安全重启条件（宿主台账里有启动命令） */
+    restartable: boolean;
+    /** 可打开的本地 URL（有端口时按 localhost 生成；没有端口为 null） */
+    url: string | null;
 }
 export interface SessionPillModel {
     /** 本会话名下的服务数 */
