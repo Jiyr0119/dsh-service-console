@@ -7,7 +7,7 @@
 
 ## 发布前验证（缺一不可）
 
-- [x] Node.js ≥ 24.9（DSH 0.2.2-rc.5 的运行时下限；CI 用 Node 24）
+- [x] Node.js ≥ 24.22.3（DSH 0.3.0-rc 起的最低 24.x；CI 用 Node 24）
 - [x] `pnpm run typecheck`
 - [x] `pnpm run build`（Host ESM + Client `__ModuleLoader__` bundle）
 - [x] `pnpm test`

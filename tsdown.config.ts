@@ -14,15 +14,18 @@ import { transform } from 'lightningcss'
 const ID = '@jiyr0119/dsh-service-console'
 
 /**
- * Loader module-table seed — mirror of apps/web `staticModules` as shipped in
- * DSH 0.2.2-rc.5 (`dsh-web-frontend` bundle, `function qJ(){...}`). These are
- * the ONLY specifiers a client bundle may leave external; any other
- * `@deepseek-ai/*` import must be inlined (INLINE_SAFE) or declared in
- * package.json `dsh.client.external`, otherwise the module table throws at
- * runtime (`cannot resolve "..." — not a seed word ...`).
+ * Module-table externals — specifiers a client bundle may leave external in
+ * DSH 0.3.0-rc. Two sources back them:
  *
- * rc.5 added `zod` and `@tanstack/react-virtual` to the seed; a bundle that
- * imports either without listing it here silently inlines a second copy.
+ * - shell-provided statics (`react` family, `@deepseek-ai/cordis`, `zod`,
+ *   `@tanstack/react-virtual`, `@deepseek-ai/dsh-client-store`); since
+ *   0.2.3-alpha.2 `ui-slots`/`ui-primitives`/`ui-dockkit` are no longer static:
+ *   each ships an `immediately: true` row whose `/client` bundle registers the
+ *   module id, and `require('<pkg>')` / `require('<pkg>/client')` both resolve
+ *   to it (`dsh-client-modules` `resolveModuleId` strips the suffix).
+ * - any other `@deepseek-ai/*` import must be inlined (INLINE_SAFE) or listed
+ *   in package.json `dsh.client.external`, otherwise the module table throws at
+ *   runtime (`cannot resolve "..." ...`) or a second copy is silently inlined.
  */
 const PLATFORM_MODULES = [
   'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@deepseek-ai/cordis',

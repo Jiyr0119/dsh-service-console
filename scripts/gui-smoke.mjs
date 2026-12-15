@@ -224,7 +224,10 @@ async function main() {
       assert(!/did not activate/.test(log()), 'composition reports an entry that did not activate')
       assert(!/ledger projection unavailable/.test(log()), 'ledger projection failed to register')
       assert(/ledger projection registered/.test(log()), 'ledger projection did not register (silent fallback)')
-      pass('插件激活 + 台账 projection 注册')
+      // 模型工具也必须真的进了 rc.1 的 tools 注册表：注册失败在插件里只是
+      // 告警（热更新双装载幂等），不写死这条断言就会静默失去 service_list。
+      assert(/service_list registered: true/.test(log()), 'service_list did not register into the tool registry')
+      pass('插件激活 + 台账 projection + service_list 注册')
     } catch (e) { fail('插件激活 + 台账 projection 注册', e.message) }
 
     // 2) 新建会话（侧栏与插件面板都是 session 作用域，launcher 首屏不渲染）

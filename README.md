@@ -49,7 +49,9 @@ The conversation header no longer carries a permanent entry: it shares that row 
 
 > Note: a plugin being listed in dsh-market/awesome does not mean its UI auto-appears — this package ships both Host routes and a browser bundle, so after `dsh plugin add` the panel is present. Works on macOS / Linux; Windows is not supported yet.
 
-Requires DSH `>=0.2.2-rc.5 <0.3.0` (declared as `engines.dsh`) and Node.js `>=24.9.0`.
+Requires DSH `^0.3.0-rc.1` (declared as `engines.dsh`; the `0.3.0` line, including `rc.2`/`rc.3` and the final release) and Node.js `>=24.22.3`.
+
+> Upgrading from 0.13.x? That release targeted the `0.2.2-rc.5` line. See [docs/0.3.0-rc-upgrade.zh.md](./docs/0.3.0-rc-upgrade.zh.md) for what changed.
 
 ## UI preview
 

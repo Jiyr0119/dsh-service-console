@@ -51,7 +51,9 @@ dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 
 > 注意：插件被 dsh-market/awesome 收录 ≠ 浏览器自动出现 UI。本包同时提供 Host 路由与浏览器 bundle，`dsh plugin add` 后面板即可用。支持 macOS / Linux；Windows 暂不支持。
 
-要求 DSH `>=0.2.2-rc.5 <0.3.0`（见 `engines.dsh`）与 Node.js `>=24.9.0`。
+要求 DSH `^0.3.0-rc.1`（见 `engines.dsh`；即 `0.3.0` 这条线，含 `rc.2`/`rc.3` 与正式版）与 Node.js `>=24.22.3`。
+
+> 从 0.13.x 升级？那一版面向 `0.2.2-rc.5`。本次适配的变更见 [docs/0.3.0-rc-upgrade.zh.md](./docs/0.3.0-rc-upgrade.zh.md)。
 
 ## 界面预览
 

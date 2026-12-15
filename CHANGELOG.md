@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.14.0 (2026-12-15)
+
+**0.14.0 = 适配 DSH 0.3.0-rc**：把兼容声明与依赖基线从 `0.2.2-rc.5` 抬到 `0.3.0` 这条线（本机安装版 `0.3.0-rc.1`，类型基线 npm 上最新的 `0.3.0-rc.2`）。插件调用面在 0.3 上没有硬性破坏，本次是**声明与基线**的适配，外加一条把「工具没注册」从静默降级变成门禁失败的新断言。
+
+### 兼容性声明
+
+- `engines.dsh`：`>=0.2.2-rc.5 <0.3.0` → **`^0.3.0-rc.1`**。旧写法能装上 rc.1 纯属 semver 前发布排序（`0.3.0-rc.1 < 0.3.0`），`0.3.0` 正式版一发布就会被判 `incompatible-version`；新范围覆盖 `rc.1`/`rc.2`/`rc.3` 与 `0.3.0`，不再声称支持 `0.2.x`。
+- `engines.node`：`>=24.9.0` → **`>=24.22.3`**（DSH 自 `0.2.3-alpha.1` 起的要求下限）。
+
+### 依赖与类型基线
+
+- 全部 `@deepseek-ai/*` devDeps 由 `0.2.2-rc.5` 升到 **`^0.3.0-rc.1`**（锁文件解析到 `0.3.0-rc.2`，与 `engines.dsh` 的下界一致）；`@deepseek-ai/cordis` `~4.1.0` → **`~4.2.0`**（0.3 各包 peer 要求）；`@deepseek-ai/schemastery` `~3.19.0` → **`~3.20.0`**。
+- 新增 `pnpm-workspace.yaml`（`packages: []` + `minimumReleaseAgeExclude`）：pnpm 11 的 24 小时新鲜度策略会拒绝锁文件里刚发布的 `0.3.0-rc.2`，这份白名单是官方给出的放行方式；`packages: []` 让 CI 的 pnpm 9 也能正常读它（缺了会报 `packages field missing`）。rc.2 发布满 24 小时后该白名单即可删除。
+- 客户端运行时由 React 18 升到 **React 19**：`react`/`react-dom` `^18.2.0` → `^19.3.1`，`@types/react` `^18.3.1` → `~19.3`，新增 `@types/react-dom ~19.3`。本插件没有用到 React 19 移除的 API（`ReactDOM.render`/`findDOMNode`/`defaultProps`/字符串 ref 等），客户端仍把 `react` 系列保持 external，由宿主的模块表提供。
+- peer 同步：`@deepseek-ai/cordis ~4.2.0`、`@deepseek-ai/dsh-tools ^0.3.0-rc.1`、`react ^19.3.1`。
+- `dsh.client.inject` 补 `@deepseek-ai/dsh-client-ui-primitives`（客户端 bundle 唯一的值级平台依赖）。
+
+### 0.3.0 破坏面审计（结论：0 处命中）
+
+按 `docs/upgrade-guide` 从 `v0.2.2-rc.5` 顺序读到 `v0.3.0-rc.1`，逐条对照插件用到的面（3 个 `ctx.slots.register` 面 + `tool.call.toolview` + `ctx.shortcuts.register` + `ctx.sidebarRight*` + `ctx.sessionProjections.register` + `tools/result` 事件 + `ctx.tools.register` + `ctx.webServer.register` + `defineTool` + schemastery 配置 schema）：全部仍在且形状兼容。0.3.0-rc.1/rc.2 新增的两条 guide（`cua-bundle-retired`、`cua-native-cleanup`）只涉及 Computer Use，与本插件无关。逐条明细见 `docs/0.3.0-rc-upgrade.zh.md`。
+
+### 验证
+
+- `typecheck` 0 错、`build` 0 错、单测 **96/96**（Node 24.22.3）。
+- GUI 门禁 **11/11**（真实 `dsh` rc.1 + 隔离 home + 真实浏览器）：插件激活、台账 projection 注册、`service_list` 进入 rc.1 工具注册表、右侧栏 Start 卡片打开控制台、真实 `/dsh-sc/api/services/scan`、范围 tablist 语义、zh 标题、`toggle`/`close`、`⌘⇧S`、后台服务 dock 停止链路、无 console error。
+- GUI 门禁新增第 1 步的第 4 条断言：`[dsh-sc] service_list registered: true`。此前工具注册失败只打一条告警就静默降级（热更新双装载的幂等处理），没有任何门禁会红。
+
+### 未做（有意）
+
+- 客户端的 `@deepseek-ai/*` 值/类型 import 仍是包根写法（`@deepseek-ai/dsh-client-ui-primitives`），未改成推荐的 `<pkg>/client`：0.2.3-alpha.2 起包根与 `/client` 由平台的双兼容承诺同时保证（类型合并 + 浏览器同一份导出），改子路径需要额外在 `dsh.client.external` 里逐条声明，收益是未来性、风险是高版本早期。留作 0.3 稳定版后的跟进项。
+- 聊天卡片（`tool.call.toolview`）只做了类型级迁移，仍需一次真实模型回合的真机确认（隔离 home 无模型凭据）。
+
 ## 0.13.0 (2026-12-02)
 
 **0.13.0 = 对话内后台服务**：把 composer 常驻 pill 升级为输入框上方的会话级「后台服务」面板——本会话启动的服务直接列在对话里，行内停止/重启走 Host 路由，**不产生模型回合、不消耗 token**；同时修正中文界面里插件标题仍显示英文的问题，并补上 zh 下的真实 GUI 门禁。
