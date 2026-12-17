@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.16.1 (2026-12-17)
+
+**0.16.1 = 客户端 slot 注册的崩溃安全加固 + `timer` 可选化（无功能变更）。** 五仓 slot 审计发现本仓 6 处 slot 注册省略 priority、重复 apply 静默，且 `slots.inject` 的「owner 声明晚到」失败路径会把异常送进平台的 `queueMicrotask(() => { throw })` 裸抛——任何插件 try/catch 都接不住，等于 web boot 级崩溃。本版把 6 处注册统一收口到 `registerSlot`，并把 `timer` 从静态 inject 降级为可选依赖，保证任意组合下面板/dock 都能激活并工作。
+
+### 崩溃安全
+
+- 新增 `src/client/register-slot.ts`：每处注册 = **显式 priority** + cell 占用预检（自己已挂 → 幂等跳过并 `console.warn`；他人占用 → `console.error` 点名后跳过）+ 注册回调内层 try/catch（异常绝不冒进 `queueMicrotask`）+ `ctx.effect` 生命周期。单点注册失败只影响该点，其余注册继续。
+- 6 处注册（`sidebar.right.pane.tab` / `.title`、`settings.section` / `.icon`、`tool.call.toolview`、`conversation.input.dock`）统一显式 `priority: 0` 并自报 `registrant`。依据：这 6 个 cell 都是平台**未占用**的新 cell（tab key = 插件包名；settings / dock id = `dsh-service-console`；toolview key = host 工具 wire 名 `service_list`），0 是「同层追加」而非替换；`-1` 是抢占平台已有 cell 的语义，不滥用。
+- 重复 apply（dshmarket 双装载 / 组合重复行）不再依赖 catch 吞错：同 cell 同 priority 已由本插件注册 → warn + 跳过；他人占用 → error + 跳过。dispose 后重新 apply 可正常重装。
+- `dsh.client.inject` 补两个 slot owner 包：`@deepseek-ai/dsh-client-ui-tool`（`tool.call.toolview` 的 owner）与 `@deepseek-ai/dsh-client-ui-settings-general`（`settings.section` / `.icon` 的 factory owner）。owner 模块先到，注册走同步路径，冲突会出现在本插件日志里而不是平台延迟路径。
+- 核对 `tool.call.toolview` key：`service_list` 与平台 70 个已占工具名无交集，且与 host 工具 wire 名严格一致（有契约测试锁定）；`settings.section` 与 `.icon` 的 id 都是 `dsh-service-console`，与平台 5 个 section id 不相交。本仓未注册 `conversation.session.header.utilities` / `conversation.composer.dock`。
+
+### timer 可选化
+
+- 插件静态 `inject` 移除 `timer`：静态依赖会让**没有 timer provider** 的组合把整个插件永远卡在 PENDING（面板 / 设置页 / dock 静默消失，且无报错）。改为 apply 内可选 `ctx.get('timer')`，拿不到就退回浏览器 `globalThis.setTimeout/clearTimeout/setInterval/clearInterval` 的本地实现（语义一致：返回取消函数）。
+- `bindTimer` 类型放宽为可空；面板的扫描预算 / 自动轮询与会话 dock 的后台服务轮询统一走 `src/client/client-timer.ts` 的 `schedulePanelTimeout` / `scheduleDockInterval`，两条路径都能被假 timer 断言调度参数与清理。
+
+### 验证
+
+- `typecheck` 0 错、`build` 0 错、单测 **147/147**（132 → 147，新增 13 例 slot 崩溃安全 + 2 例 timer 调度）。slot 用例以**平台真 `SlotCore`** 为账本、按 ui-renderer `inject` 语义逐行复刻替身，覆盖顺序置换（先 apply 后声明 / 先声明后 apply / 逆序逐个声明）、重复 apply + dispose、单点失败隔离、声明晚到 + 注册抛错不产生不可捕获 microtask、owner 包注入与 key/id 契约；先红后绿：旧实现下 12 例中 11 例失败（含 1 次 `uncaughtException`）。
+- `npm run smoke:gui` **13/13**：真实 DSH + 隔离 home + 真实浏览器，覆盖激活、扫描、分页、title i18n、toggle/close、快捷键、dock 停止链路，无 console error；临时 profile 安装的是含本修复的 0.16.1 产物。
+- 版本号 0.16.0 → **0.16.1**。
+
+## 0.16.0 (2026-12-17)
+
+**0.16.0 = 展示元数据统一 + 大列表分页 + 三处体验打磨。** 图标并入五枚插件统一家族（墨色 `#7C8698` + 品牌蓝 + 状态绿），8 个 locale 的 `meta.description` 按统一声线重写（做什么 / 在哪找 / 数据与平台边界）；产品面补上 M7 的「超大列表」残余项：控制台按分组分页渲染，繁忙机器不再一次把几百行塞进 DOM。功能面不变（发现、归属、停止 / 重启与安全语义全部保留）。
+
+### 展示元数据
+
+- `icon.svg` 按统一家族重绘：`36×36`、圆头圆角 `2px`、墨色 `#7C8698`、`>` 提示符用品牌蓝 `#247BBF`、右下角在线状态绿 `#3FBF7F`；保留「显示器 + 终端提示符 + 状态点」母题，去掉旧稿的深色描边与独立画风。
+- 8 个 `locale/*.json` 的 `meta.title` 保持已发布值；`meta.description` 统一重写：列出监听端口与归属、右侧栏 `Service Console` /「服务控制台」标签页入口、大列表分页与扫描失败修复建议、只读本机数据 / 受保护进程只读 / macOS 与 Linux 边界。中文 103 字、英文 258 字符，落在规范区间；8 语言逐条对齐，避免某语言落后于新能力。
+- `docs/DETAIL.md` / `DETAIL.zh.md` 的图片改为同目录 `preview.svg`；`preview.svg` 内缩，保证重要内容距边 ≥32。`exports`（`./icon`、`./locale/*.json`）与 `files`（`locale` / `icon.svg` / `docs`）复核无缺口。
+- 元数据单测锁定：标题不漂移、描述长度与边界、detail 单图 + 语言指向、icon / preview 的可解析性与禁用元素。
+
+### 大列表分页（M7 残余）
+
+- 控制台每组首屏只渲染 40 行；组头计数仍是真实总数，分组底部「还有 N 项…」按需加载下一页。范围切换 / 搜索变化回到首屏。
+- 为什么这样做：一台繁忙机器可能有几百个监听端口，旧实现把整份快照一次渲染成 DOM，面板打开与滚动都会变慢；分页不引入新依赖，且比虚拟滚动更能保证可变行高（展开检查器、确认条、错误块）与键盘焦点稳定。纯函数 `pageGroups` / `nextGroupLimit` 有单测。
+
+### 体验打磨
+
+- **扫描失败给出下一步**：错误块新增按错误码区分的处理提示（超时 → 调大扫描预算；失败 → 在终端跑 `lsof` 看真实报错；无权限 → 换有权限的用户或只读查看），8 语言齐全。
+- **检查器显示全部监听端点**：展开详情新增「端口」区块，列出全部监听端口（不再只有行内前 3 枚 + `+N`），回环监听可直接打开；按端口去重并优先保留可打开地址。
+- **页面隐藏时暂停自动轮询**：最小化 / 切到其他窗口不再每 5 秒打一次本机 `lsof`，回到前台立即补扫一次；与「后台服务」dock 的可见性策略一致。
+
+### 验证
+
+- `typecheck` 0 错、`build` 0 错、单测 **117/117**（新增 13 例：分页 / 提示 / 端点 / 轮询边界 + 元数据规范与 8 语言同步校验）。
+- `npm run smoke:gui` **12/12**：新增「300 条服务首屏 40 行 → 加载更多 80 行」真实浏览器断言；隔离 profile 的默认插件 `cua-macos` 在本机安装包里缺少签名 helper（与插件无关的环境告警）已单独识别，不计入门禁。
+- `npm pack --dry-run` 复核：tarball 含 `icon.svg`、`docs/DETAIL*.md`、`docs/preview.svg`、8 个 `locale/*.json` 与 `lib/`。
+- 版本号 0.15.0 → **0.16.0**。
+
 ## 0.15.0 (2026-12-15)
 
 **0.15.0 = 控制台重做：从「一行一张卡片」到工具型端口面板。** 功能面不变（发现、归属、停止 / 重启与安全语义全部保留），重做的是信息架构与视觉：先按归属分组，再把每个服务压成两行，端口成为可点击的主入口；系统进程收进默认折叠的「受保护」组，不再淹没用户自己的开发服务。

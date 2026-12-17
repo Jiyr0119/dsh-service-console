@@ -291,6 +291,14 @@ export interface RawScan {
   procs: Map<number, RawProcess>
   partialWarnings: string[]
   /**
+   * `ps` 详情扫描未能核实的 PID → 原因。
+   *
+   * fail-closed：ps 超时 / 权限失败 / 空输出 / 漏行时，进程属主、命令行、启动时间
+   * 至少一项不可信，root/系统目录/系统二进制三条保护判据可能同时失效。
+   * 上层不得把「没有证据」当成「不受保护」，必须禁止生命周期操作。
+   */
+  unverifiedPids: Map<number, string>
+  /**
    * 监听扫描本身失败时的结构化错误（取消/超时、退出码异常、权限）。
    * 缺省表示扫描成功；上层据此区分「真的没有服务」与「扫不出来」。
    */
@@ -347,6 +355,7 @@ export async function scanRaw(
   }
 
   const procs = new Map<number, RawProcess>()
+  const unverifiedPids = new Map<number, string>()
   if (pidSet.size > 0) {
     const pidList = [...pidSet].join(',')
     // cwd 与 ps 互不依赖：并发执行（各自独立失败标记）
@@ -361,9 +370,11 @@ export async function scanRaw(
       if (group.cwd !== null) cwdByPid.set(group.pid, group.cwd)
     }
 
+    const psRows = parsePsCombined(psRes.stdout)
     if (psRes.code === 125) partialWarnings.push('ps detail aborted')
+    else if (psRes.code !== 0 && psRes.code !== null && psRows.length === 0) partialWarnings.push('ps detail failed')
     else if (psRes.code !== 0 && psRes.code !== null) partialWarnings.push('ps detail partial')
-    for (const row of parsePsCombined(psRes.stdout)) {
+    for (const row of psRows) {
       procs.set(row.pid, {
         pid: row.pid,
         ppid: row.ppid,
@@ -376,9 +387,24 @@ export async function scanRaw(
       })
     }
 
+    // fail-closed：ps 未覆盖的 PID（超时/权限失败/空输出/漏行）——保护判定不可信。
+    // 这里记录原因，交由 service-registry 统一标记 protected + protectionUnknown。
+    for (const pid of pidSet) {
+      if (procs.has(pid)) continue
+      const psDenied = /permission denied|operation not permitted/i.test(psRes.stderr)
+      const reason = psRes.code === 125
+        ? 'process detail scan timed out'
+        : psDenied && psRows.length === 0
+          ? 'process detail scan denied permission'
+          : psRows.length === 0
+            ? 'process detail scan returned no output'
+            : 'process detail missing for pid ' + String(pid)
+      unverifiedPids.set(pid, reason)
+    }
+
     // root 判定所需的 user 来自同一次 ps 调用（不再依赖 lsof 的 human USER 列）
     for (const listener of listeners) listener.user = procs.get(listener.pid)?.user ?? null
   }
 
-  return { listeners, procs, partialWarnings, scanError }
+  return { listeners, procs, partialWarnings, unverifiedPids, scanError }
 }

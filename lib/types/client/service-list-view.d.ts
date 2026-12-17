@@ -32,6 +32,8 @@ export interface ServiceListRow {
     ports: string;
     ownership: Ownership;
     protected: boolean;
+    /** 保护状态无法判定（宿主扫描不完整；卡片显示「无法判定」而不是「受保护」） */
+    protectionUnknown?: boolean;
     /** 能否安全重启（meta 缺失时保守为 false：不提供重启入口） */
     restartable: boolean;
     /** 可打开的 localhost URL；非本机监听 / 旧 meta 为 null */
@@ -72,6 +74,8 @@ export interface ScanServiceLike {
     name: string;
     ownership: Ownership;
     protected: boolean;
+    /** 保护状态无法判定（宿主扫描不完整；UI 显示「无法判定」而不是「已保护」） */
+    protectionUnknown?: boolean;
     /** 逗号分隔端口 */
     ports: string;
     /** 进程 pid（缺失为 0，仅用于展示） */

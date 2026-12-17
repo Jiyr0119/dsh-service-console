@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Dienstkonsole",
-    "description": "Erkennt lauschende TCP-Ports auf dieser Maschine, ordnet jeden Dienst einem Gespräch, Arbeitsbereich oder der Maschine zu und beendet oder startet lokale Dev-Server sicher neu. Als Tab in der rechten Seitenleiste, als „Hintergrunddienste“-Panel im Gespräch und als Karte für das service_list-Tool.",
+    "description": "Listet lokale lauschende Ports auf, ordnet jeden Dienst diesem Chat, Arbeitsbereich oder der Maschine zu und beendet oder startet lokale Dev-Server über den Tab „Dienstkonsole“ in der rechten Seitenleiste neu. Große Listen werden seitenweise geladen; Scanfehler nennen Lösungsvorschläge. Liest nur lokale Daten; geschützte Prozesse sind schreibgeschützt; macOS/Linux.",
     "detail": "docs/DETAIL.md"
   }
 }

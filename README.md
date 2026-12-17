@@ -22,6 +22,8 @@ Single-purpose plugin for the DeepSeek Harness web UI. When the model (or you) s
 - **Discovery** — scans listening TCP ports and correlates PID, PPID, command, working directory, process group and start time (macOS/Linux). Service names are derived from the executable or App bundle (`postgres`, `rapportd`, `DeepSeek Harness`), never a raw path.
 - **Ownership & risk** — five-level attribution: `This chat` (matched against the session launch ledger and narrowed to the calling session), `Workspace`, `Other local`, `Unknown`, `Protected`. The panel groups services by these levels; `Protected` is collected into one collapsed group so system processes never bury your dev servers.
 - **Port board** — each listening port is a compact chip; click it to open `localhost:<port>`. Rows stay dense: readable name, port chips, PID and working directory on two lines.
+- **Large lists** — each ownership group renders its first 40 rows and loads more on demand, so a machine with hundreds of listening ports still opens instantly.
+- **Actionable errors & complete endpoints** — scan timeout / failure / permission errors each suggest a concrete next step; the inspector lists every listening endpoint (not just the first three chips), and auto-refresh pauses while the page is hidden.
 - **Control** — graceful stop to the process group, restart with a safe saved launch command. Every action is confirmed twice and re-validated against the current snapshot.
 - **Safeguards** — PID-reuse / fingerprint checks before any signal; unknown and protected services are read-only; force-kill is off by default; no implicit auto-cleanup; command output is redacted.
 - **All local services** — every listening service is still reachable: `Other local` and `Unknown` appear in the `This machine` scope, and `Protected` stays in its own collapsed group instead of flooding the workspace view.
@@ -39,9 +41,9 @@ Native package (recommended):
 dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 ```
 
-Then refresh the DSH web UI. The console is a **right-Sidebar tab**; open it from:
+Then refresh the DSH web UI. The console is a **right sidebar tab**; open it from:
 
-- the **Start card** in the right Sidebar (`Service Console`),
+- the **Start card** on the right sidebar guide page (`Service Console`),
 - the **`⌘⇧S`** shortcut (macOS; `Ctrl+Shift+S` on Windows Web; rebindable in DSH's shortcut settings),
 - the **“Background services” panel** above the composer once this chat has attributed services — stop/restart inline without a model turn,
 - or the **`service_list` chat card** when the model lists services.
@@ -56,9 +58,9 @@ Requires DSH `^0.3.0-rc.1` (declared as `engines.dsh`; the `0.3.0` line, includi
 
 ## UI preview
 
-![Service Console 0.15.0 — grouped port board with click-to-open port chips](./assets/service-console-0.15.0.png)
+![Service Console — grouped port board with click-to-open port chips](./assets/service-console-0.15.0.png)
 
-The console is a right-Sidebar tab. Services are grouped by ownership (`This chat` / `Workspace` / `Other local` / `Unknown` / `Protected`) and rendered as dense rows: readable name, click-to-open port chips, PID and working directory. Protected processes are collapsed into a single group.
+The console is a right sidebar tab. Services are grouped by ownership (`This chat` / `Workspace` / `Other local` / `Unknown` / `Protected`) and rendered as dense rows: readable name, click-to-open port chips, PID and working directory. Protected processes are collapsed into a single group.
 
 ![Expanded inspector — command, working directory, process identity, start time and ownership evidence](./assets/service-console-0.15.0-detail.png)
 
@@ -96,6 +98,7 @@ npm test          # unit + integration tests (node --test)
 | `test/ledger-projection.test.mjs` | Unit | Session-log reducer: settlement semantics, PTC events, caps, TTL, malformed state |
 | `test/service-list-view.test.mjs` | Unit | Chat-card/pill projections, loopback URL allow-list, prototype-injection hardening |
 | `test/snapshot-cache.test.mjs` | Unit | TTL, single-flight, stale-while-error, invalidation |
+| `test/service-model.test.mjs` | Unit | Scope/group projections, display names, large-list paging, endpoint dedupe, scan-error hints, auto-scan scheduling |
 | `test/i18n-dictionaries.test.mjs` | Unit | All 8 languages share one key set and identical placeholders per key |
 | `test/plugin-metadata.test.mjs` | Unit | Locale meta, one-image detail documents, packaged `exports` for locale/icon |
 | `test/hot-reload.test.mjs` | Unit | Duplicate registration / route / tool handling under hot double-load; loopback guard; config route |

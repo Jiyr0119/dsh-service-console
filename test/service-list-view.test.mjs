@@ -161,6 +161,32 @@ test('selectSessionServices：行数有上限（防止超大快照撑爆输入�
   assert.ok(MAX_DOCK_ROWS <= 20)
 })
 
+test('selectSessionServices：fail-closed 的 protectionUnknown 透传到 dock 行（仍不可操作）', async () => {
+  const { selectSessionServices } = await import('../lib/client/service-list-view.js')
+  const [row] = selectSessionServices([{
+    id: 'u1', name: 'vite', pid: 99, ownership: 'conversation-confirmed',
+    protected: true, protectionUnknown: true, restartable: true,
+    listeners: [{ port: 5173 }],
+  }])
+  assert.equal(row.protected, true)
+  assert.equal(row.protectionUnknown, true, 'UI 需要区分「受保护」与「无法判定」')
+  assert.equal(row.restartable, true, 'restartable 原样透传；是否可操作由 UI/宿主门禁决定')
+})
+
+test('projectServiceListMeta：protectionUnknown 透传到卡片行且仍不可操作', async () => {
+  const { projectServiceListMeta, canControlService } = await import('../lib/client/service-list-view.js')
+  const model = projectServiceListMeta(meta({
+    services: [{
+      id: 's3', name: 'unknown-prot', ports: '8080', ownership: 'workspace-inferred',
+      protected: true, protectionUnknown: true, restartable: false,
+    }],
+  }))
+  assert.equal(model.rows.length, 1)
+  assert.equal(model.rows[0].protectionUnknown, true)
+  assert.equal(model.rows[0].protected, true)
+  assert.equal(canControlService(model.rows[0]), false, '无法判定 → 不可操作')
+})
+
 test('summarizeSessionServices：计数 + 端口去重（≤4）+ 无会话服务时为 0', async () => {
   const { summarizeSessionServices } = await import('../lib/client/service-list-view.js')
   assert.deepEqual(summarizeSessionServices([]), { count: 0, ports: '' })

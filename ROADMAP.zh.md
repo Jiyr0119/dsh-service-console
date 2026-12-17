@@ -1,7 +1,7 @@
 # dsh-service-console 路线图
 
-> 基线：**v0.8.0**（2026-11-28 发布，npm `latest`）+ **DSH 0.2.2-rc.5**
-> 上游依据：`docs/rc5-upgrade-review.zh.md`（rc.5 兼容性审计与实施状态）
+> 基线：**v0.16.1**（2026-12-17 工作版本，待发布）+ **DSH 0.3.0-rc.3**
+> 上游依据：`docs/0.3.0-rc-upgrade.zh.md`（DSH 0.3.0-rc 兼容性审计与实施状态）
 > 本文件是「接下来做什么、为什么、怎么验收」的唯一来源；`PRD.zh.md` 保留产品定义，`TASKS.zh.md` 保留历史任务。
 
 ---
@@ -10,8 +10,8 @@
 
 | 维度 | 现状 |
 |---|---|
-| 版本 | 0.8.0（`engines.dsh: >=0.2.2-rc.5 <0.3.0`，Node ≥ 24.9） |
-| 测试 | 50 个用例：纯函数（发现/归属/脱敏/受保护）→ 契约（真实 `ToolExecution`、slot props、loopback）→ 集成（真实 `lsof` + 临时 HTTP server） |
+| 版本 | 0.16.1（`engines.dsh: ^0.3.0-rc.1`，Node ≥ 24.22.3） |
+| 测试 | 147 个用例：纯函数（发现/归属/脱敏/受保护）→ 契约（真实 `ToolExecution`、slot props、loopback）→ 集成（真实 `lsof` + 临时 HTTP server） |
 | 客户端面 | 右侧栏页面型 tab（`sidebarRightTabs` + `sidebar.right.pane.tab`/`.title`）、`conversation.session.header.utilities`（入口）、`settings.section` + `settings.section.icon`（设置页） |
 | 宿主面 | 6 条 `webServer` JSON 路由（scan/detail/stop/restart/config/actions）、1 个只读模型工具 `service_list`、`tools/result` 台账监听、配置持久化 |
 | 已知缺口 | 卡片的**真实运行时**尚未验证（隔离 smoke home 无模型凭据，无法产生工具调用）；无 composer 常驻 pill；Windows 不支持；7 种语言缺词典 |
@@ -57,7 +57,7 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 | ID | 项 | 内容 | 价值 | 成本 |
 |---|---|---|---|---|
 | M6 | 可取消扫描 + `timeoutMs` ✅ **已完成** | `execFile` + `AbortSignal` 替换 `execFileSync`；给 `service_list` 声明 `timeoutMs` | 面板 8s 超时、模型取消都能真正中止子进程 | M |
-| M7 | 扫描性能 ✅ **已完成（3 条机器可读命令 + 缓存；超大列表虚拟滚动未做）** | `lsof -F` 机器可读输出、`ps` 合并调用、结果缓存 + 去抖；>200 服务虚拟列表 | 大机器不卡（当前每次 4 次进程调用） | M |
+| M7 | 扫描性能 ✅ **已完成（3 条机器可读命令 + 缓存；0.16.0 起超大列表分组分页，首屏每组 40 行、按需加载）** | `lsof -F` 机器可读输出、`ps` 合并调用、结果缓存 + 去抖；>200 服务分页渲染 | 大机器不卡（当前每次 4 次进程调用） | M |
 | M8 | 配置体系 ✅ **已完成（`Config` schema + 合并顺序；Settings 表单写入未接）** | 导出 Schemastery `Config`（rc.5 插件契约）替换手写 `validateConfigPatch`；配置迁到 profile 作用域存储 | 得到平台级校验/默认值/文档 | S–M |
 | M9 | 错误分类统一 ✅ **已完成（scanError + HTTP 映射；词典保留码未全部产生）** | 错误码 → 词典键全量覆盖；补 `SCAN_FAILED`/`PERMISSION_DENIED` 真实路径 | 用户看到的是「为什么」而不是 `INTERNAL` | S |
 | M10 | 台账持久化 ✅ **已完成（session projection；fork/重启语义按契约实现，真机验证待补）** | 用 `ctx.sessionProjections` 单元替代内存台账 | fork/重启后归属仍正确 | M |
@@ -150,3 +150,12 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 - 常驻 pill 升级为 `conversation.input.dock` 的「后台服务」面板：本会话启动的服务直接出现在对话里，行内停止/重启直连 Host 路由，不产生模型回合、不消耗 token。
 - `panel.title` 8 语言本地化（zh：服务控制台）；GUI 门禁切到 zh-CN 并新增 dock 停服务链路（11/11）。
 - 已知边界：dock 只显示 `conversation-confirmed`（本会话台账归属）；外部终端启动的服务仍只在完整面板的 workspace/machine 范围可见。
+
+---
+
+## 11. 0.16.0 追加（展示元数据统一 + 大列表分页）
+
+- **展示元数据**：`icon.svg` 并入五枚插件统一家族（36×36、2px 圆头墨线、品牌蓝提示符、状态绿圆点）；8 个 locale 的 `meta.description` 按「做什么 / 在哪找 / 数据与平台边界」统一重写；DETAIL 文档改为引用同目录 `preview.svg` 并满足 640×300、无文字、内容距边 ≥32。
+- **M7 残余项收口**：控制台每组首屏只渲染 40 行，组头保留真实总数，底部「还有 N 项…」按需加载下一页；不引入新依赖，保留可变行高与键盘焦点稳定性。
+- **体验打磨**：扫描失败按错误码给出下一步；检查器列出全部监听端点；页面隐藏时暂停自动轮询、回到前台补扫。
+- **验收**：`typecheck` / `build` / 单测 117/117；元数据规范由单测锁定。仍未完成的 M7 项只剩「真机 500 服务规模下的扫描耗时」人工测量。

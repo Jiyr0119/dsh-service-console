@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Console de serviços",
-    "description": "Detecta as portas TCP em escuta nesta máquina, atribui cada serviço a uma conversa, área de trabalho ou à máquina e para ou reinicia servidores locais com segurança. Exibido como aba da barra lateral direita, painel «Serviços em segundo plano» na conversa e cartão da ferramenta service_list.",
+    "description": "Lista as portas locais em escuta, atribui cada serviço a esta conversa, à área de trabalho ou à máquina e para ou reinicia servidores de desenvolvimento locais na aba «Console de serviços» da barra lateral direita. Listas grandes são paginadas; erros de verificação sugerem correções. Apenas dados locais; processos protegidos são somente leitura; macOS/Linux.",
     "detail": "docs/DETAIL.md"
   }
 }

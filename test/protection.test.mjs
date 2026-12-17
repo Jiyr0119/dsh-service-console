@@ -133,3 +133,83 @@ test('restartService：受保护服务直接拒绝（先于 restartable 判定�
   assert.equal(stop.ok, false)
   assert.equal(stop.error.code, 'PROTECTED_PROCESS', '停止侧原有门禁仍生效')
 })
+
+// ---------- M1：ps 扫描失败 → fail-closed（不把「无证据」当「不受保护」） ----------
+const failClosedProcs = [{
+  pid: 7101, command: 'node dev.js', ppid: 1, pgid: 7101, user: 'me',
+  cwd: '/ws/app', listeners: [{ host: '127.0.0.1', port: 9101 }],
+}]
+
+/** 只把 ps 那条命令替换成失败结果，其余走正常 fixture */
+function psFailRunner(ps) {
+  const base = scanRunner(failClosedProcs)
+  return (command) => command.startsWith('ps -ww') ? ps : base(command)
+}
+
+function lifecycleDepsFor(snapshot) {
+  const killed = []
+  return {
+    killed,
+    deps: {
+      timer: { timeout: async () => undefined },
+      config: {
+        refreshInterval: 5000, defaultScope: 'workspace', gracefulTimeout: 3000,
+        showUnknown: true, forceKill: false, autoCleanup: false,
+      },
+      buildSnapshot: async () => snapshot,
+      ledgerList: () => [],
+      logAction: () => {},
+      commandRunner: async (command) => {
+        killed.push(command)
+        return { stdout: '', stderr: '', code: 0 }
+      },
+    },
+  }
+}
+
+async function assertFailClosed(psResult, reasonPattern) {
+  const snap = await buildSnapshot([], [], psFailRunner(psResult))
+  assert.equal(snap.services.length, 1)
+  const svc = snap.services[0]
+  assert.equal(svc.protected, true, '保护状态未知必须按受保护处理')
+  assert.equal(svc.protectionUnknown, true, '必须显式标记「无法判定」')
+  assert.ok(
+    svc.ownershipEvidence.some((e) => e.includes('protection unknown') && reasonPattern.test(e)),
+    '证据链需写明 fail-closed 原因: ' + svc.ownershipEvidence.join(' | '),
+  )
+
+  const { deps, killed } = lifecycleDepsFor(snap)
+  const stop = await stopService(deps, svc.id, 'graceful')
+  assert.equal(stop.ok, false)
+  assert.equal(stop.error.code, 'PROTECTION_UNKNOWN', '停止必须在保护判定前被拒绝')
+  const restart = await restartService(deps, svc.id)
+  assert.equal(restart.ok, false)
+  assert.equal(restart.error.code, 'PROTECTION_UNKNOWN', '重启同样拒绝')
+  assert.equal(killed.length, 0, '不得发送任何信号/启动命令')
+}
+
+test('fail-closed：ps 权限失败 → 受保护 + 无法判定 + 禁止停/重启', async () => {
+  await assertFailClosed(
+    { stdout: '', stderr: 'ps: Operation not permitted', code: 1 },
+    /permission/i,
+  )
+})
+
+test('fail-closed：ps 超时（code 125）→ 受保护 + 无法判定 + 禁止停/重启', async () => {
+  await assertFailClosed({ stdout: '', stderr: '', code: 125 }, /timed out/i)
+})
+
+test('fail-closed：ps 空输出（exit 0 / stdout 空）→ 受保护 + 无法判定 + 禁止停/重启', async () => {
+  await assertFailClosed({ stdout: '', stderr: '', code: 0 }, /no output/i)
+})
+
+test('fail-closed：快照带 scanError 时 stopService 直接拒绝（空列表不等于成功）', async () => {
+  const { deps, killed } = lifecycleDepsFor({
+    services: [],
+    scanError: { code: 'SCAN_FAILED', message: 'lsof failed' },
+  })
+  const res = await stopService(deps, 'svc_any', 'graceful')
+  assert.equal(res.ok, false)
+  assert.equal(res.error.code, 'SCAN_FAILED')
+  assert.equal(killed.length, 0)
+})

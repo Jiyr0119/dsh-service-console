@@ -18,6 +18,7 @@ import * as React from 'react'
 import { StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import styles from './service-console.module.css'
 import { api, type Envelope } from './api'
+import { scheduleDockInterval } from './client-timer'
 import type { ConsoleT } from './ServiceConsole'
 import type { ConsoleKey } from './dictionaries'
 import {
@@ -32,17 +33,6 @@ export const DOCK_POLL_COLLAPSED_MS = 30_000
 export const DOCK_POLL_EXPANDED_MS = 10_000
 /** 动作结果提示停留时长 */
 export const DOCK_NOTICE_MS = 4_000
-
-interface TimerLike {
-  interval(callback: () => void, delay: number): () => void
-}
-
-let timerCtx: TimerLike | null = null
-
-/** 注入平台 timer（与面板共用同一份服务） */
-export function bindDockTimer(t: TimerLike): void {
-  timerCtx = t
-}
 
 /** 动态错误码 → 词典键（err.<CODE>），未收录回退 fallback */
 function errorText(t: ConsoleT, code: string, fallback: string): string {
@@ -91,6 +81,11 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
   const [pendingId, setPendingId] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<{ seq: number; text: string; ok: boolean } | null>(null)
   const seq = React.useRef(0)
+  const dockToggleRef = React.useRef<HTMLButtonElement | null>(null)
+  const confirmRef = React.useRef<HTMLButtonElement | null>(null)
+  const actionRefs = React.useRef(new Map<string, HTMLButtonElement>())
+  const lastActionRef = React.useRef<{ id: string; action: 'stop' | 'restart' } | null>(null)
+  const prevConfirming = React.useRef<typeof confirming>(null)
 
   const load = React.useCallback((): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
@@ -120,14 +115,31 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
   // 轮询：展开时快、折叠时慢；页面隐藏跳过，回到前台立即补扫
   React.useEffect(() => {
     const interval = expanded ? DOCK_POLL_EXPANDED_MS : DOCK_POLL_COLLAPSED_MS
-    const cancel = timerCtx?.interval(load, interval)
+    const cancel = scheduleDockInterval(load, interval)
     const onVisible = (): void => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
-      cancel?.()
+      cancel()
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [expanded, load])
+
+  // 确认条焦点：出现 → 移入主按钮；取消/完成 → 还给原动作按钮；行消失 → 回到 dock 头
+  React.useEffect(() => {
+    const previous = prevConfirming.current
+    prevConfirming.current = confirming
+    if (confirming !== null) {
+      requestAnimationFrame(() => confirmRef.current?.focus())
+      return
+    }
+    if (previous === null) return
+    requestAnimationFrame(() => {
+      const last = lastActionRef.current
+      const button = last === null ? undefined : actionRefs.current.get(last.id + ':' + last.action)
+      if (button !== undefined) { button.focus(); return }
+      dockToggleRef.current?.focus()
+    })
+  }, [confirming])
 
   // 没有本会话服务：完全不渲染（不占位、不抢焦点）
   if (rows === null || rows.length === 0) return null
@@ -135,6 +147,7 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
   const summary = summarizeSessionServices(rows)
   const runAction = (row: ScanServiceLike, action: 'stop' | 'restart'): void => {
     if (pendingId !== null) return
+    lastActionRef.current = { id: row.id, action }
     setConfirming({ id: row.id, action })
     setNotice(null)
   }
@@ -142,7 +155,7 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
   const confirmAction = (row: ScanServiceLike, action: 'stop' | 'restart'): void => {
     if (pendingId !== null) return
     setPendingId(row.id)
-    setConfirming(null)
+    // 确认条保持挂载到操作结束：确认按钮不因 pending 被卸载而丢焦点
     api<Envelope<{ result?: string }>>('services/' + action, { serviceId: row.id })
       .then((res) => {
         const ok = res?.ok === true
@@ -160,14 +173,24 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
         const text = t('dock.failed', { message: String((error as Error)?.message ?? error) })
         setNotice({ seq: ++seq.current, text, ok: false })
       })
-      .finally(() => setPendingId(null))
+      .finally(() => {
+        setPendingId(null)
+        setConfirming(null)
+      })
   }
+
+  // 确认句播报：role=group 不是 live，用常驻 polite 区域让读屏知道二次确认已出现
+  const confirmingRow = confirming === null ? null : rows.find((row) => row.id === confirming.id) ?? null
+  const confirmAnnounce = confirming === null || confirmingRow === null
+    ? ''
+    : actionText(t, confirmingRow.name, confirming.action)
 
   return (
     <section className={styles.dock} data-dsh-sc="dock" data-dsh-sc-count={rows.length} aria-label={t('dock.title')}>
       <div className={styles.dockHead}>
         <button
           type="button"
+          ref={dockToggleRef}
           className={styles.dockToggle}
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
@@ -184,6 +207,8 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
           {t('dock.openShort')}
         </button>
       </div>
+
+      <span role="status" aria-live="polite" className={styles.srOnly}>{confirmAnnounce}</span>
 
       {notice === null ? null : (
         <div className={styles.dockNotice} data-ok={notice.ok ? '' : undefined} role="status">
@@ -223,17 +248,17 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
                     </span>
                     <button
                       type="button"
+                      ref={confirmRef}
                       className={styles.dockBtnPrimary}
-                      disabled={isPending}
-                      onClick={() => confirmAction(row, confirming.action)}
+                      aria-disabled={isPending ? true : undefined}
+                      onClick={() => { if (!isPending) confirmAction(row, confirming.action) }}
                     >
                       {isPending ? t('action.pending') : t('action.confirm')}
                     </button>
                     <button
                       type="button"
                       className={styles.dockBtn}
-                      disabled={isPending}
-                      onClick={() => setConfirming(null)}
+                      onClick={() => { if (!isPending) setConfirming(null) }}
                     >
                       {t('action.cancel')}
                     </button>
@@ -241,14 +266,20 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
                 ) : (
                   <span className={styles.dockActions}>
                     {row.protected ? (
-                      <span className={styles.dockMeta}>{t('own.protected')}</span>
+                      <span className={styles.dockMeta}>
+                        {row.protectionUnknown === true ? t('own.unverified') : t('own.protected')}
+                      </span>
                     ) : (
                       <>
                         <button
                           type="button"
                           className={styles.dockBtn}
+                          ref={(node) => {
+                            if (node === null) actionRefs.current.delete(row.id + ':stop')
+                            else actionRefs.current.set(row.id + ':stop', node)
+                          }}
                           aria-label={t('action.stop') + ' ' + row.name}
-                          disabled={isPending}
+                          aria-disabled={isPending ? true : undefined}
                           onClick={() => runAction(row, 'stop')}
                         >
                           {isPending ? t('action.pending') : t('action.stop')}
@@ -257,8 +288,12 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
                           <button
                             type="button"
                             className={styles.dockBtn}
+                            ref={(node) => {
+                              if (node === null) actionRefs.current.delete(row.id + ':restart')
+                              else actionRefs.current.set(row.id + ':restart', node)
+                            }}
                             aria-label={t('action.restart') + ' ' + row.name}
-                            disabled={isPending}
+                            aria-disabled={isPending ? true : undefined}
                             onClick={() => runAction(row, 'restart')}
                           >
                             {t('action.restart')}

@@ -172,10 +172,11 @@ export function ServiceListCard(props: ServiceListCardProps): React.ReactElement
             <div key={row.id} className={css.row} data-dsh-sc="card-row"
               data-dsh-sc-ownership={row.ownership} data-dsh-sc-ports={row.ports}>
               <div className={css.rowMain}>
-                <span className={css.dot} style={{ color }} aria-hidden="true">●</span>
+                <span className={css.dot} style={{ background: color }} aria-hidden="true" />
                 <span className={css.name}>{row.name}</span>
                 {row.ports === '' ? null : <span className={css.meta}>:{row.ports}</span>}
                 <Tag tone={OWNERSHIP_TONE[row.ownership]}>{t(OWNERSHIP_KEY[row.ownership])}</Tag>
+                {row.protectionUnknown === true ? <Tag tone="outline">{t('own.unverified')}</Tag> : null}
                 {row.url === null ? null : (
                   <a className={css.link} href={row.url} target="_blank" rel="noreferrer"
                   aria-label={t('action.open') + ' ' + row.name} title={row.url}>

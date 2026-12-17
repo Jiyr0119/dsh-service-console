@@ -27,11 +27,12 @@ import {
   ServiceConsoleIcon,
   ServiceConsoleSettings,
   ServiceConsoleTab,
-  bindTimer,
 } from './ServiceConsole'
 import { ServiceListCard } from './ServiceListCard'
-import { ServiceDock, bindDockTimer } from './ServiceDock'
+import { ServiceDock } from './ServiceDock'
+import { bindTimer, type ClientTimer } from './client-timer'
 import { attachLocale, type Translate } from './i18n'
+import { PLUGIN_ID, registerSlot } from './register-slot'
 import { ZH_DICT, EN_DICT, type ConsoleKey } from './dictionaries'
 import { JA_DICT } from './locales/ja'
 import { ES_DICT } from './locales/es'
@@ -46,6 +47,24 @@ const NS = 'dsh-service-console'
 const TAB_ID = '@jiyr0119/dsh-service-console'
 /** 页面类型判别值：`openTab` 用它，tab 记录里存的也是它 */
 const TAB_KIND = 'service-console'
+
+/**
+ * slot 注册的统一显式 priority = **0**（冲突安全值，依据见下）。
+ *
+ * 平台规则（ui-slots `SlotCore.register`）：`priority` 是 cell 的遮蔽等级，缺省 0；
+ * 「同 cell + 同 priority」再注册必 throw，不同 priority 是遮蔽（低者渲染）。
+ * 平台内置条目全部隐式 0；本仓注册的 6 个 cell 都是平台**未占用**的新 cell：
+ * - `sidebar.right.pane.tab` / `.title`：key = 本插件包名（平台 15 个 tab 的 key 全是平台包名）；
+ * - `settings.section` / `.icon`：id = `dsh-service-console`（平台 5 个 section id 均不同）；
+ * - `tool.call.toolview`：key = host 工具 wire 名 `service_list`（平台 70 个工具名中没有它）；
+ * - `conversation.input.dock`：id = `dsh-service-console`（平台 6 个 dock id 均不同）。
+ *
+ * 因此取 0 = 「与平台同层的追加注册」，不是替换；**不取 -1**：-1 是「抢占平台已有
+ * cell 让自己渲染」的语义，会被后续维护者误读，也容易和平台未来的遮蔽者互撞。
+ * 若平台日后占用同名 cell，注册会 throw，由 `registerSlot` 以 console.error 留痕并
+ * 跳过（不再静默），维护者据日志换 key/id 或显式降 priority。
+ */
+const SLOT_PRIORITY = 0
 
 // 本插件词典并入平台 LocaleNamespaceMap：register(ns, dicts) 与 bind(ns)
 // 从此按 ConsoleKey 做键域校验（缺键/多键/拼写错误都是编译错误）。
@@ -65,12 +84,12 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
   }
 }
 
-/** cordis-plugin-timer 的最小结构化面（客户端只用 timeout） */
-interface TimerLike {
-  timeout(callback: () => void, delay: number): () => void
-}
-
-type ClientContext = Context & { timer: TimerLike }
+/**
+ * 客户端 ctx：**不再**把 `timer` 声明成静态服务依赖。
+ * 静态 `inject: ['timer', …]` 会让没有 timer provider 的组合把整个插件永远卡在
+ * PENDING（面板/设置页静默消失，比崩溃更难查）；改为 apply 里可选 `ctx.get('timer')`。
+ */
+type ClientContext = Context
 
 let labelT: Translate | null = null
 function labelFn(key: ConsoleKey): string {
@@ -79,9 +98,12 @@ function labelFn(key: ConsoleKey): string {
 
 /**
  * 幂等注册：桌面 dshmarket 热更新会把插件装载两次，第二次 `register` 抛
- * `tab type id … already registered` / `slot … already registered`。
- * cordis 会 rethrow effect 建立期的异常并中止整个 apply——那会让入口、设置页
- * 一起消失。这里把重复视为「已由存活实例注册」跳过并留痕（与 i18n 的幂等一致）。
+ * `tab type id … already registered`。cordis 会 rethrow effect 建立期的异常并
+ * 中止整个 apply——那会让入口、设置页一起消失。这里把重复视为「已由存活实例
+ * 注册」跳过并留痕（与 i18n 的幂等一致）。
+ *
+ * 注意：**slot 注册不要用这个函数**——它兜不住 `slots.inject` 声明晚到路径里的
+ * 异常（平台会 `queueMicrotask` 裸抛，catch 无效），统一走 `registerSlot`。
  */
 function registerSafely(label: string, register: () => (() => void) | void): () => void {
   try {
@@ -131,10 +153,20 @@ function ServiceConsoleTitle({ t }: TabTitleProps): ReactNode {
 }
 
 export default {
-  inject: ['slots', 'timer', 'locale', 'sidebarRight', 'sidebarRightTabs'],
+  // 注意：`timer` **刻意不在静态 inject 里**。它是可选能力（cordis-plugin-timer
+  // 的 host 服务，客户端组合不保证有 provider）：静态声明会让插件在缺它的组合里
+  // 永远 PENDING、全部 UI 静默消失。apply 里可选获取，拿不到就用浏览器全局定时器。
+  inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs'],
   apply(ctx: ClientContext) {
-    bindTimer(ctx.timer)
-    bindDockTimer(ctx.timer as unknown as { interval(callback: () => void, delay: number): () => void })
+    // 平台 timer 是可选依赖：拿到就用（回调归属调用方 fiber），拿不到退回全局定时器，
+    // 保证面板的扫描预算/轮询与会话 dock 的轮询在任意组合里都能工作。
+    let platformTimer: ClientTimer | undefined
+    try {
+      platformTimer = ctx.get('timer') as ClientTimer | undefined
+    } catch {
+      platformTimer = undefined
+    }
+    bindTimer(platformTimer)
 
     // ---------- i18n：词典注册（桌面 locale 晚到 / 双装载安全） ----------
     // 组件文案由 rc.5 框架合成的 `t` seat 提供（下面每个注册项声明 `locale: NS`），
@@ -224,31 +256,42 @@ export default {
     )
 
     // ---------- stage two：body / title（keyed by TAB_ID，不是 kind） ----------
-    ctx.effect(
-      () => registerSafely('tab body', () =>
-        ctx.slots.inject('sidebar.right.pane.tab', () =>
-          ctx.slots.register(
-            {
-              name: 'sidebar.right.pane.tab',
-              key: TAB_ID,
-              locale: NS,
-              inject: (sessionId) => ({ sessionId: String(sessionId) }),
-            },
-            ServiceConsoleBody,
-          ),
-        ),
+    // 全部注册点走 registerSlot：显式 priority + 逐点隔离 + 重复 apply 幂等，
+    // 单点失败不会中止后续注册（也不会在「owner 声明晚到」时变成 boot 崩溃）。
+    registerSlot(ctx, {
+      label: 'tab body',
+      cell: { name: 'sidebar.right.pane.tab', key: TAB_ID },
+      priority: SLOT_PRIORITY,
+      component: ServiceConsoleBody,
+      register: () => ctx.slots.register(
+        {
+          name: 'sidebar.right.pane.tab',
+          key: TAB_ID,
+          priority: SLOT_PRIORITY,
+          registrant: PLUGIN_ID,
+          locale: NS,
+          inject: (sessionId) => ({ sessionId: String(sessionId) }),
+        },
+        ServiceConsoleBody,
       ),
-      'service-console: tab body',
-    )
+    })
 
-    ctx.effect(
-      () => registerSafely('tab title', () =>
-        ctx.slots.inject('sidebar.right.pane.tab.title', () =>
-          ctx.slots.register({ name: 'sidebar.right.pane.tab.title', key: TAB_ID, locale: NS }, ServiceConsoleTitle),
-        ),
+    registerSlot(ctx, {
+      label: 'tab title',
+      cell: { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
+      priority: SLOT_PRIORITY,
+      component: ServiceConsoleTitle,
+      register: () => ctx.slots.register(
+        {
+          name: 'sidebar.right.pane.tab.title',
+          key: TAB_ID,
+          priority: SLOT_PRIORITY,
+          registrant: PLUGIN_ID,
+          locale: NS,
+        },
+        ServiceConsoleTitle,
       ),
-      'service-console: tab title',
-    )
+    })
 
     // ---------- 快捷键：⌘⇧S / Ctrl+Shift+S 打开控制台 ----------
     // 0.12.0 起移除了会话头部的常驻入口（与官方插件挤在同一行、且右侧栏 tab 已由
@@ -316,68 +359,85 @@ export default {
     })
 
     // ---------- 设置页（全局：无会话也能改配置） ----------
-    ctx.effect(
-      () => registerSafely('settings section', () =>
-        ctx.slots.inject('settings.section', () =>
-          ctx.slots.register(
-            {
-              name: 'settings.section',
-              id: 'dsh-service-console',
-              order: 35,
-              locale: NS,
-              label: () => labelFn('plugin.name'),
-            },
-            ServiceConsoleSettings,
-          ),
-        ),
+    registerSlot(ctx, {
+      label: 'settings section',
+      cell: { name: 'settings.section', id: 'dsh-service-console' },
+      priority: SLOT_PRIORITY,
+      component: ServiceConsoleSettings,
+      register: () => ctx.slots.register(
+        {
+          name: 'settings.section',
+          id: 'dsh-service-console',
+          order: 35,
+          priority: SLOT_PRIORITY,
+          registrant: PLUGIN_ID,
+          locale: NS,
+          label: () => labelFn('plugin.name'),
+        },
+        ServiceConsoleSettings,
       ),
-      'service-console: settings section',
-    )
+    })
 
     // ---------- service_list 聊天卡片（tool.call.toolview，key = wire 工具名） ----------
     // 行内动作与面板同一语义（受保护只读、二次确认、在途去重）；
     // meta 缺失（旧会话）时卡片回退为纯文本，不抛错。
-    ctx.effect(
-      () => registerSafely('service_list card', () =>
-        ctx.slots.inject('tool.call.toolview', () =>
-          ctx.slots.register(
-            { name: 'tool.call.toolview', key: 'service_list', locale: NS },
-            ServiceListCard,
-          ),
-        ),
+    // key 必须与 host 工具的 wire 名严格一致（src/host/service-tool.ts 的 `name`），
+    // 平台按 wire 名 dispatch；写错不会报错，只会永远退回通用行（静默失效）。
+    registerSlot(ctx, {
+      label: 'service_list card',
+      cell: { name: 'tool.call.toolview', key: 'service_list' },
+      priority: SLOT_PRIORITY,
+      component: ServiceListCard,
+      register: () => ctx.slots.register(
+        {
+          name: 'tool.call.toolview',
+          key: 'service_list',
+          priority: SLOT_PRIORITY,
+          registrant: PLUGIN_ID,
+          locale: NS,
+        },
+        ServiceListCard,
       ),
-      'service-console: service_list card',
-    )
+    })
 
     // ---------- 会话「后台服务」dock（conversation.input.dock） ----------
     // 输入框正上方的会话级面板：列出本会话启动的服务，行内停止/重启直连 Host
     // 路由（不产生模型回合、不消耗 token）。无本会话服务时渲染 null，不占位。
-    ctx.effect(
-      () => registerSafely('service dock', () =>
-        ctx.slots.inject('conversation.input.dock', () =>
-          ctx.slots.register(
-            {
-              name: 'conversation.input.dock',
-              id: 'dsh-service-console',
-              order: 10,
-              locale: NS,
-              inject: (sessionId) => ({ sessionId: String(sessionId) }),
-            },
-            ServiceDock,
-          ),
-        ),
+    registerSlot(ctx, {
+      label: 'service dock',
+      cell: { name: 'conversation.input.dock', id: 'dsh-service-console' },
+      priority: SLOT_PRIORITY,
+      component: ServiceDock,
+      register: () => ctx.slots.register(
+        {
+          name: 'conversation.input.dock',
+          id: 'dsh-service-console',
+          order: 10,
+          priority: SLOT_PRIORITY,
+          registrant: PLUGIN_ID,
+          locale: NS,
+          inject: (sessionId) => ({ sessionId: String(sessionId) }),
+        },
+        ServiceDock,
       ),
-      'service-console: service dock',
-    )
+    })
 
     // ---------- 设置页导航图标（rc.5 settings.section.icon：按 section id 对齐） ----------
-    ctx.effect(
-      () => registerSafely('settings icon', () =>
-        ctx.slots.inject('settings.section.icon', () =>
-          ctx.slots.register({ name: 'settings.section.icon', id: 'dsh-service-console' }, ServiceConsoleIcon),
-        ),
+    // icon 的 id 必须与 settings.section 的 id 对齐，平台据此把图标配到同一个导航项。
+    registerSlot(ctx, {
+      label: 'settings icon',
+      cell: { name: 'settings.section.icon', id: 'dsh-service-console' },
+      priority: SLOT_PRIORITY,
+      component: ServiceConsoleIcon,
+      register: () => ctx.slots.register(
+        {
+          name: 'settings.section.icon',
+          id: 'dsh-service-console',
+          priority: SLOT_PRIORITY,
+          registrant: PLUGIN_ID,
+        },
+        ServiceConsoleIcon,
       ),
-      'service-console: settings icon',
-    )
+    })
   },
 }

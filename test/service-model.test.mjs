@@ -12,6 +12,16 @@ const {
   shortPath,
   serviceSubtitle,
   countRows,
+  pageGroups,
+  nextGroupLimit,
+  GROUP_PAGE_SIZE,
+  listeningEndpoints,
+  scanErrorHintKey,
+  shouldScheduleAutoScan,
+  autoScanDelay,
+  isDeterministicScanError,
+  SCAN_BACKOFF_BASE_MS,
+  SCAN_BACKOFF_MAX_MS,
 } = await import('../lib/client/service-model.js')
 
 const svc = (over = {}) => ({
@@ -110,4 +120,121 @@ test('serviceSubtitle：根目录 cwd 退回命令，避免只显示 "/"', () =>
   assert.equal(serviceSubtitle(svc()), '~/proj/api')
   assert.equal(serviceSubtitle(svc({ cwd: '/' })), 'node server.js')
   assert.equal(serviceSubtitle(svc({ cwd: null, commandSummary: null })), '—')
+})
+
+// ---------- 大列表分页（M7 残余项：首屏有界渲染） ----------
+test('pageGroups：每组首屏只渲染 GROUP_PAGE_SIZE 行，组头总数保持真实值', () => {
+  const many = Array.from({ length: 100 }, (_, i) => svc({ name: 's' + String(i).padStart(3, '0'), ownership: 'workspace-inferred' }))
+  const groups = groupServices(many, { scope: 'workspace', showUnknown: true, query: '' })
+  const paged = pageGroups(groups)
+  assert.equal(paged.length, 1)
+  assert.equal(paged[0].rows.length, GROUP_PAGE_SIZE)
+  assert.equal(paged[0].total, 100)
+  assert.equal(paged[0].hidden, 100 - GROUP_PAGE_SIZE)
+  // 小分组不受影响
+  const small = pageGroups(groupServices([svc()], { scope: 'workspace', showUnknown: true, query: '' }))
+  assert.equal(small[0].rows.length, 1)
+  assert.equal(small[0].hidden, 0)
+})
+
+test('pageGroups：显式上限生效并夹取到合法区间', () => {
+  const many = Array.from({ length: 100 }, () => svc({ ownership: 'workspace-inferred' }))
+  const groups = groupServices(many, { scope: 'workspace', showUnknown: true, query: '' })
+  const paged = pageGroups(groups, { 'workspace-inferred': GROUP_PAGE_SIZE * 2 })
+  assert.equal(paged[0].rows.length, GROUP_PAGE_SIZE * 2)
+  assert.equal(paged[0].hidden, 100 - GROUP_PAGE_SIZE * 2)
+  // 超过总数 → 全部渲染；小于一页 → 夹到一页
+  assert.equal(pageGroups(groups, { 'workspace-inferred': 999 })[0].hidden, 0)
+  assert.equal(pageGroups(groups, { 'workspace-inferred': 1 })[0].rows.length, GROUP_PAGE_SIZE)
+  assert.equal(pageGroups(groups, { 'workspace-inferred': Number.NaN })[0].rows.length, GROUP_PAGE_SIZE)
+})
+
+test('nextGroupLimit：每次加一页，非法值回退到一页增量', () => {
+  assert.equal(nextGroupLimit(undefined), GROUP_PAGE_SIZE * 2)
+  assert.equal(nextGroupLimit(GROUP_PAGE_SIZE), GROUP_PAGE_SIZE * 2)
+  assert.equal(nextGroupLimit(GROUP_PAGE_SIZE * 3), GROUP_PAGE_SIZE * 4)
+  assert.equal(nextGroupLimit(Number.NaN), GROUP_PAGE_SIZE * 2)
+  assert.equal(nextGroupLimit(-5), GROUP_PAGE_SIZE * 2)
+})
+
+// ---------- 扫描失败的可操作提示 ----------
+test('scanErrorHintKey：只映射有确定建议的错误码', () => {
+  assert.equal(scanErrorHintKey('SCAN_TIMEOUT'), 'err.help.SCAN_TIMEOUT')
+  assert.equal(scanErrorHintKey('SCAN_FAILED'), 'err.help.SCAN_FAILED')
+  assert.equal(scanErrorHintKey('PERMISSION_DENIED'), 'err.help.PERMISSION_DENIED')
+  for (const bad of [null, undefined, '', 'INTERNAL', 'NOT_A_CODE', '__proto__', 'toString']) {
+    assert.equal(scanErrorHintKey(bad), null, String(bad))
+  }
+})
+
+// ---------- 检查器：完整监听端点 ----------
+test('listeningEndpoints：按端口去重、优先带 URL 的监听、端口排序', () => {
+  const endpoints = listeningEndpoints(svc({
+    listeners: [
+      { host: '::1', port: 5173, protocol: 'tcp6', url: null },
+      { host: '127.0.0.1', port: 5173, protocol: 'tcp', url: 'http://localhost:5173' },
+      { host: '127.0.0.1', port: 3000, protocol: 'tcp', url: null },
+      { host: '*', port: 3000, protocol: 'tcp', url: null },
+    ],
+  }))
+  assert.deepEqual(endpoints.map((e) => e.port), [3000, 5173], '按端口升序')
+  assert.deepEqual(endpoints.map((e) => e.url), [null, 'http://localhost:5173'], '同端口优先保留可打开地址')
+  assert.equal(endpoints[0].host, '127.0.0.1', '同端口保留首个监听地址')
+})
+
+test('listeningEndpoints：坏行不抛错、缺省协议回退 tcp', () => {
+  const endpoints = listeningEndpoints(svc({
+    listeners: [
+      { host: '127.0.0.1', port: 8080, protocol: '' },
+      { host: '127.0.0.1', port: Number.NaN, protocol: 'tcp' },
+      { host: null, port: 9090, protocol: 'tcp' },
+    ],
+  }))
+  assert.deepEqual(endpoints.map((e) => e.port), [8080, 9090])
+  assert.equal(endpoints[0].protocol, 'tcp')
+  assert.equal(endpoints[1].host, '')
+})
+
+// ---------- 自动轮询调度 ----------
+test('shouldScheduleAutoScan：页面隐藏 / tab 不可见 / 关闭轮询 / 扫描在途时不武装定时器', () => {
+  const base = { tabVisible: true, pageHidden: false, refreshInterval: 5000, phase: 'done' }
+  assert.equal(shouldScheduleAutoScan(base), true)
+  assert.equal(shouldScheduleAutoScan({ ...base, pageHidden: true }), false, '页面隐藏时暂停')
+  assert.equal(shouldScheduleAutoScan({ ...base, tabVisible: false }), false, 'tab 不可见时暂停')
+  assert.equal(shouldScheduleAutoScan({ ...base, refreshInterval: 0 }), false, '关闭轮询')
+  assert.equal(shouldScheduleAutoScan({ ...base, phase: 'scanning' }), false, '扫描在途不叠加')
+  assert.equal(shouldScheduleAutoScan({ ...base, phase: 'error' }), true, '错误态仍可自动重试')
+})
+
+// ---------- 失败态降噪：确定性错误停试 + 指数退避 ----------
+test('isDeterministicScanError：权限/来源/请求错误不自动重试，超时与未知失败仍可退避重试', () => {
+  for (const code of ['PERMISSION_DENIED', 'FORBIDDEN_REMOTE', 'BAD_REQUEST']) {
+    assert.equal(isDeterministicScanError(code), true, code)
+  }
+  for (const code of ['SCAN_TIMEOUT', 'SCAN_FAILED', 'INTERNAL', '', null, undefined]) {
+    assert.equal(isDeterministicScanError(code), false, String(code))
+  }
+})
+
+test('autoScanDelay：正常与不可见场景沿用原调度语义', () => {
+  const base = { tabVisible: true, pageHidden: false, refreshInterval: 5000, phase: 'done', errCode: null, failureStreak: 0 }
+  assert.equal(autoScanDelay(base), 5000)
+  assert.equal(autoScanDelay({ ...base, pageHidden: true }), null, '页面隐藏暂停')
+  assert.equal(autoScanDelay({ ...base, tabVisible: false }), null, 'tab 不可见暂停')
+  assert.equal(autoScanDelay({ ...base, refreshInterval: 0 }), null, '关闭轮询')
+  assert.equal(autoScanDelay({ ...base, phase: 'scanning' }), null, '扫描在途不叠加')
+})
+
+test('autoScanDelay：确定性错误停试；其余失败 30s 起重试并指数退避到 5 分钟上限', () => {
+  const error = { tabVisible: true, pageHidden: false, refreshInterval: 5000, phase: 'error' }
+  assert.equal(autoScanDelay({ ...error, errCode: 'PERMISSION_DENIED', failureStreak: 1 }), null, '权限被拒不会自愈')
+  assert.equal(autoScanDelay({ ...error, errCode: 'SCAN_FAILED', failureStreak: 1 }), SCAN_BACKOFF_BASE_MS)
+  assert.equal(autoScanDelay({ ...error, errCode: 'SCAN_FAILED', failureStreak: 2 }), SCAN_BACKOFF_BASE_MS * 2)
+  assert.equal(autoScanDelay({ ...error, errCode: 'SCAN_FAILED', failureStreak: 3 }), SCAN_BACKOFF_BASE_MS * 4)
+  assert.equal(
+    autoScanDelay({ ...error, phase: 'timeout', errCode: 'SCAN_TIMEOUT', failureStreak: 99 }),
+    SCAN_BACKOFF_MAX_MS,
+    '连续失败封顶',
+  )
+  assert.equal(autoScanDelay({ ...error, errCode: null, failureStreak: 0 }), SCAN_BACKOFF_BASE_MS, '首次失败按 30s 退避')
 })

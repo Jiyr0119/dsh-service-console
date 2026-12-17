@@ -88,6 +88,11 @@ export function buildServiceTool(deps: ServiceToolDeps) {
                   required: true,
                   description: 'True when lifecycle actions on this service are refused (system/DSH-owning processes)',
                 },
+                protectionUnknown: {
+                  type: 'boolean',
+                  required: true,
+                  description: 'True when the protection status could not be determined; lifecycle actions are refused (fail-closed)',
+                },
                 ports: { type: 'string', required: true, description: 'Comma-separated listening ports' },
                 restartable: {
                   type: 'boolean',
@@ -122,6 +127,7 @@ export function buildServiceTool(deps: ServiceToolDeps) {
           ports: s.ports,
           ownership: s.ownership,
           protected: s.protected,
+          protectionUnknown: s.protectionUnknown === true,
           restartable: s.restartable,
           // 只在 loopback 监听时给可点 URL（与面板同一判定），否则 null
           url: typeof s.url === 'string' && s.url !== '' ? s.url.slice(0, 2048) : null,
@@ -176,6 +182,7 @@ export function buildServiceTool(deps: ServiceToolDeps) {
         status: s.status,
         ownership: s.ownership,
         protected: s.protected,
+        protectionUnknown: s.protectionUnknown === true,
         restartable: s.restartable,
         ports: s.listeners.map((l) => String(l.port)).join(', '),
         url: s.listeners.map((l) => l.url).filter((u): u is string => typeof u === 'string' && u !== '')[0] ?? '',

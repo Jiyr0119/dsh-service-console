@@ -53,9 +53,21 @@ export async function buildSnapshot(
     const cls = classifyOwnership({ cwd, command, startedAt }, ledgers, workspaces, context)
     const listenersFinal = listeners.map((l) => ({ ...l, url: isLocalhost(l.host) ? 'http://localhost:' + l.port : null }))
     const prot = classifyProtection({ pid, name: proc?.name, command, cwd, listeners }, guard)
+    // fail-closed：ps 未能核实的进程，保护判定不可信 → 一律按受保护（只读）处理，
+    // 并在证据链里写明原因，让 UI 能显示「无法判定，禁止操作」而不是「可以停止」。
+    const unverifiedReason = raw.unverifiedPids.get(pid)
+    const protectionUnknown = unverifiedReason !== undefined
+    const blocked = prot.protected || protectionUnknown
+    const evidence = [...prot.evidence]
+    if (protectionUnknown) {
+      evidence.push('protection unknown: ' + unverifiedReason + ' — lifecycle actions disabled (fail-closed)')
+    }
+    evidence.push(...cls.evidence)
     services.push({
       id: serviceId,
       status: 'running',
+      // 已确认受保护才归入 protected 分组；无法判定的进程留在原归属里显式标记，
+      // 避免它被默认折叠的受保护分组藏起来。
       ownership: prot.protected ? 'protected' : cls.ownership,
       confidence: cls.confidence,
       // 展示名取可读的进程名（App 名 / basename），完整命令仍在 commandSummary
@@ -68,8 +80,9 @@ export async function buildSnapshot(
       startedAt,
       listeners: listenersFinal,
       restartable: !!cls.ledgerEntry,
-      protected: prot.protected,
-      ownershipEvidence: prot.protected ? [...prot.evidence, ...cls.evidence] : cls.evidence,
+      protected: blocked,
+      protectionUnknown,
+      ownershipEvidence: evidence,
       fingerprint: 'sha256:' + sha256Hex(fpSource),
     })
   }

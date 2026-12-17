@@ -14,6 +14,7 @@ export declare const ZH_DICT: {
     'search.ph': string;
     'status.scanning': string;
     'status.done': string;
+    'status.shown': string;
     'status.scannedAt': string;
     'status.lastScan': string;
     'status.error': string;
@@ -65,6 +66,7 @@ export declare const ZH_DICT: {
     'own.other': string;
     'own.unknown': string;
     'own.protected': string;
+    'own.unverified': string;
     'scope.filter': string;
     'scope.conversation': string;
     'scope.workspace': string;
@@ -83,6 +85,7 @@ export declare const ZH_DICT: {
     'err.PID_REUSED': string;
     'err.UNKNOWN_OWNERSHIP': string;
     'err.PROTECTED_PROCESS': string;
+    'err.PROTECTION_UNKNOWN': string;
     'err.GRACEFUL_TIMEOUT': string;
     'err.RESTART_UNSAFE': string;
     'err.PORT_CONFLICT': string;
@@ -92,6 +95,9 @@ export declare const ZH_DICT: {
     'err.BAD_REQUEST': string;
     'err.INTERNAL': string;
     'err.SCAN_TIMEOUT': string;
+    'err.help.SCAN_TIMEOUT': string;
+    'err.help.SCAN_FAILED': string;
+    'err.help.PERMISSION_DENIED': string;
     'tab.services': string;
     'tab.settings': string;
     'settings.title': string;
@@ -105,6 +111,8 @@ export declare const ZH_DICT: {
     'settings.showUnknown': string;
     'settings.showUnknown.desc': string;
     'settings.gracefulTimeout': string;
+    'settings.scanTimeout': string;
+    'settings.scanTimeout.desc': string;
     'settings.forceKill': string;
     'settings.forceKill.desc': string;
     'settings.restore': string;
@@ -125,6 +133,7 @@ export declare const EN_DICT: {
     'search.ph': string;
     'status.scanning': string;
     'status.done': string;
+    'status.shown': string;
     'status.scannedAt': string;
     'status.lastScan': string;
     'status.error': string;
@@ -176,6 +185,7 @@ export declare const EN_DICT: {
     'own.other': string;
     'own.unknown': string;
     'own.protected': string;
+    'own.unverified': string;
     'scope.filter': string;
     'scope.conversation': string;
     'scope.workspace': string;
@@ -194,6 +204,7 @@ export declare const EN_DICT: {
     'err.PID_REUSED': string;
     'err.UNKNOWN_OWNERSHIP': string;
     'err.PROTECTED_PROCESS': string;
+    'err.PROTECTION_UNKNOWN': string;
     'err.GRACEFUL_TIMEOUT': string;
     'err.RESTART_UNSAFE': string;
     'err.PORT_CONFLICT': string;
@@ -203,6 +214,9 @@ export declare const EN_DICT: {
     'err.BAD_REQUEST': string;
     'err.INTERNAL': string;
     'err.SCAN_TIMEOUT': string;
+    'err.help.SCAN_TIMEOUT': string;
+    'err.help.SCAN_FAILED': string;
+    'err.help.PERMISSION_DENIED': string;
     'tab.services': string;
     'tab.settings': string;
     'settings.title': string;
@@ -216,6 +230,8 @@ export declare const EN_DICT: {
     'settings.showUnknown': string;
     'settings.showUnknown.desc': string;
     'settings.gracefulTimeout': string;
+    'settings.scanTimeout': string;
+    'settings.scanTimeout.desc': string;
     'settings.forceKill': string;
     'settings.forceKill.desc': string;
     'settings.restore': string;

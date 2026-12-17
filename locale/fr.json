@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Console des services",
-    "description": "Détecte les ports TCP en écoute sur cette machine, attribue chaque service à une conversation, un espace de travail ou la machine, et arrête ou redémarre les serveurs locaux en toute sécurité. Affiché sous forme d'onglet dans la barre latérale droite, de panneau « Services d'arrière-plan » dans la conversation et de carte pour l'outil service_list.",
+    "description": "Liste les ports locaux en écoute, attribue chaque service à ce chat, à l’espace de travail ou à la machine, et arrête ou redémarre les serveurs de développement locaux depuis l’onglet « Console des services » de la barre latérale droite. Les grandes listes sont paginées ; les erreurs d’analyse suggèrent des correctifs. Lecture locale uniquement ; les processus protégés sont en lecture seule ; macOS/Linux.",
     "detail": "docs/DETAIL.md"
   }
 }

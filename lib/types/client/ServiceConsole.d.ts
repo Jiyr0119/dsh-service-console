@@ -16,10 +16,6 @@ import type { Translate } from './i18n';
 import { type ServiceScope } from './service-model';
 /** rc.5 框架注入的 namespace 翻译函数（注册项声明 `locale:` 后出现在 props 上） */
 export type ConsoleT = Translate;
-interface TimerLike {
-    timeout(callback: () => void, delay: number): () => void;
-}
-export declare function bindTimer(t: TimerLike): void;
 interface ConfigData {
     refreshInterval: number;
     defaultScope: ServiceScope;

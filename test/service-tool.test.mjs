@@ -153,7 +153,7 @@ test('presentationMeta：有界的结构化 meta（随会话日志持久化，�
   assert.equal(meta.total, 40)
   assert.deepEqual(meta.services[0], {
     id: 'svc_0', name: 'service-0', ports: '3000', ownership: 'other-local', protected: false,
-    restartable: false, url: null,
+    protectionUnknown: false, restartable: false, url: null,
   })
   // 必须可 lossless JSON 序列化（否则持久化会丢字段）
   assert.deepEqual(JSON.parse(JSON.stringify(meta)), meta)

@@ -103,6 +103,14 @@ export interface RawScan {
     procs: Map<number, RawProcess>;
     partialWarnings: string[];
     /**
+     * `ps` 详情扫描未能核实的 PID → 原因。
+     *
+     * fail-closed：ps 超时 / 权限失败 / 空输出 / 漏行时，进程属主、命令行、启动时间
+     * 至少一项不可信，root/系统目录/系统二进制三条保护判据可能同时失效。
+     * 上层不得把「没有证据」当成「不受保护」，必须禁止生命周期操作。
+     */
+    unverifiedPids: Map<number, string>;
+    /**
      * 监听扫描本身失败时的结构化错误（取消/超时、退出码异常、权限）。
      * 缺省表示扫描成功；上层据此区分「真的没有服务」与「扫不出来」。
      */

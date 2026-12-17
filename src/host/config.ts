@@ -12,6 +12,9 @@ export const DEFAULT_CONFIG: Config = ConfigSchema({}) as Config
 
 export const CONFIG_LIMITS: Record<string, [number, number]> = {
   gracefulTimeout: [1000, 15000],
+  // 面板「高级 → 扫描超时预算」与 host/config-schema.ts 的 scanTimeoutMs 一致
+  scanTimeoutMs: [1000, 30000],
+  commandTimeoutMs: [500, 15000],
 }
 
 // T2-4 配置持久化：本地文件（~/.dsh/plugins/dsh-service-console/config.json）

@@ -152,3 +152,42 @@ test('scanRaw：真实命令链（lsof -Fpcn + ps 合并）能返回结构', asy
   // 每个 listener 的 pid 都应有对应进程记录（ps 查询成功时）
   for (const l of scan.listeners) assert.ok(typeof l.pid === 'number')
 })
+
+// ---------- M1：ps 扫描不完整 → unverifiedPids（fail-closed 的上游证据） ----------
+const { scanRunner } = await import('./scan-fixtures.mjs')
+
+const oneProc = [{
+  pid: 6001, command: 'node dev.js', ppid: 1, pgid: 6001, user: 'me',
+  cwd: '/ws/app', listeners: [{ host: '127.0.0.1', port: 7001 }],
+}]
+
+/** 只替换 ps 那一次调用，其余命令仍走 fixture */
+function runnerWithPs(ps) {
+  const base = scanRunner(oneProc)
+  return (command) => command.startsWith('ps -ww') ? ps : base(command)
+}
+
+test('scanRaw：ps 权限失败 → 该 PID 进入 unverifiedPids（不当作「不受保护」）', async () => {
+  const scan = await scanRaw(runnerWithPs({ stdout: '', stderr: 'ps: Operation not permitted', code: 1 }))
+  assert.equal(scan.listeners.length, 1)
+  assert.equal(scan.unverifiedPids.size, 1)
+  assert.match(scan.unverifiedPids.get(6001), /permission/i)
+})
+
+test('scanRaw：ps 超时（code 125）→ unverifiedPids 标注超时', async () => {
+  const scan = await scanRaw(runnerWithPs({ stdout: '', stderr: '', code: 125 }))
+  assert.equal(scan.unverifiedPids.size, 1)
+  assert.match(scan.unverifiedPids.get(6001), /timed out/i)
+})
+
+test('scanRaw：ps 空输出（exit 0 / stdout 空）→ unverifiedPids 标注无输出', async () => {
+  const scan = await scanRaw(runnerWithPs({ stdout: '', stderr: '', code: 0 }))
+  assert.equal(scan.unverifiedPids.size, 1)
+  assert.match(scan.unverifiedPids.get(6001), /no output/i)
+})
+
+test('scanRaw：ps 正常输出 → unverifiedPids 为空（不会误伤可操作服务）', async () => {
+  const scan = await scanRaw(scanRunner(oneProc))
+  assert.equal(scan.listeners.length, 1)
+  assert.equal(scan.unverifiedPids.size, 0)
+})

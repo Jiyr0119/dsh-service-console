@@ -20,14 +20,21 @@ import type { ConsoleKey } from './dictionaries'
 import type { Translate } from './i18n'
 import type { Ownership } from '../host/types'
 import { api, type Envelope } from './api'
+import { schedulePanelTimeout } from './client-timer'
 import { OWNERSHIP_COLOR, OWNERSHIP_KEY, ownershipLevel } from './service-list-view'
 import {
   SCOPE_VALUES,
+  autoScanDelay,
   countRows,
   groupServices,
+  listeningEndpoints,
+  nextGroupLimit,
+  pageGroups,
   primaryUrl,
+  scanErrorHintKey,
   serviceSubtitle,
   uniquePorts,
+  type GroupLimits,
   type ScanData,
   type Service,
   type ServiceScope,
@@ -35,15 +42,6 @@ import {
 
 /** rc.5 框架注入的 namespace 翻译函数（注册项声明 `locale:` 后出现在 props 上） */
 export type ConsoleT = Translate
-
-// ---------- DSH 服务注入 ----------
-interface TimerLike {
-  timeout(callback: () => void, delay: number): () => void
-}
-
-let timerCtx: TimerLike | null = null
-
-export function bindTimer(t: TimerLike): void { timerCtx = t }
 
 /** 动态错误码 → 词典键（err.<CODE>）；未收录的码回退 fallback */
 function trError(t: ConsoleT, code: string, fallback: string): string {
@@ -265,6 +263,15 @@ export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: Cons
               defaultValue={config.gracefulTimeout}
               onBlur={(e) => updateConfig({ gracefulTimeout: parseInt(e.target.value, 10) })} />
           </SettingRow>
+          <SettingRow label={tr('settings.scanTimeout')} desc={tr('settings.scanTimeout.desc')} htmlFor={id('scan-timeout')}>
+            <input className={styles.setInput} id={id('scan-timeout')} type="number"
+              min={1000} max={30000} step={1000}
+              defaultValue={config.scanTimeoutMs}
+              onBlur={(e) => {
+                const n = parseInt(e.target.value, 10)
+                if (Number.isFinite(n) && n >= 1000 && n <= 30000) updateConfig({ scanTimeoutMs: n })
+              }} />
+          </SettingRow>
           <SettingRow label={tr('settings.forceKill')} desc={tr('settings.forceKill.desc')}>
             <Switch checked={config.forceKill} label={tr('settings.forceKill')}
               onChange={(next) => updateConfig({ forceKill: next })} />
@@ -300,8 +307,14 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
   const tr = t
   const idBase = React.useId()
   const [query, setQuery] = React.useState('')
-  const [view, setView] = React.useState<{ phase: string; at: string | null; data: ScanData | null; err: string | null }>({
-    phase: 'idle', at: null, data: null, err: null,
+  const [view, setView] = React.useState<{
+    phase: string
+    at: string | null
+    data: ScanData | null
+    err: string | null
+    errCode: string | null
+  }>({
+    phase: 'idle', at: null, data: null, err: null, errCode: null,
   })
   const [confirming, setConfirming] = React.useState<ConfirmState | null>(null)
   const [opResult, setOpResult] = React.useState<OpResult | null>(null)
@@ -313,14 +326,27 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
   const [config, setConfig] = React.useState<ConfigData | null>(null)
   const [scope, setScope] = React.useState<ServiceScope>('workspace')
   const scopeTouched = React.useRef(false)
+  // 页面级可见性：最小化 / 切到别的窗口时暂停自动轮询（与 dock 一致）
+  const [pageHidden, setPageHidden] = React.useState<boolean>(
+    () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
+  )
   // 折叠的分组：受保护进程默认收进一行摘要（仍可见、可展开）
   const [collapsed, setCollapsed] = React.useState<readonly Ownership[]>(['protected'])
+  // 大列表分页：每组首屏只渲染 GROUP_PAGE_SIZE 行，按需「加载更多」
+  const [groupLimits, setGroupLimits] = React.useState<GroupLimits>({})
   const [pending, setPending] = React.useState(false)
+  // 连续扫描失败次数：驱动失败态退避与「只播报一次」的 alert 语义
+  const [failureStreak, setFailureStreak] = React.useState(0)
+  // 「加载更多」后的 polite 播报（新增行数 / 已全部显示）
+  const [loadAnnounce, setLoadAnnounce] = React.useState('')
   const timeoutRef = React.useRef<(() => void) | null>(null)
 
   const focusAfter = (rowId: string): void => {
     requestAnimationFrame(() => {
-      document.getElementById(`${idBase}-detail-btn-${rowId}`)?.focus()
+      const detail = document.getElementById(`${idBase}-detail-btn-${rowId}`)
+      if (detail !== null) { detail.focus(); return }
+      // 行已消失（停止成功）时把焦点交还列表容器，避免掉到 body
+      document.getElementById(`${idBase}-scroll`)?.focus()
     })
   }
 
@@ -341,39 +367,79 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
   // ---------- 扫描 ----------
   const scan = React.useCallback(() => {
     const at = new Date().toLocaleTimeString()
-    setView((v) => ({ phase: 'scanning', at, data: v.data, err: null }))
+    // 本轮是否已经由预算超时判负（避免超时后又因接口 reject 重复计一次失败）
+    let budgetFailed = false
+    setView((v) => ({ phase: 'scanning', at, data: v.data, err: null, errCode: null }))
     timeoutRef.current?.()
     const budget = config?.scanTimeoutMs ?? 8000
-    timeoutRef.current = timerCtx?.timeout(() => {
-      setView((v) => (v.phase === 'scanning' ? { phase: 'timeout', at, data: v.data, err: 'timeout' } : v))
-    }, budget) ?? null
+    timeoutRef.current = schedulePanelTimeout(() => {
+      budgetFailed = true
+      setFailureStreak((n) => n + 1)
+      setView((v) => (v.phase === 'scanning'
+        ? { phase: 'timeout', at, data: v.data, err: 'timeout', errCode: 'SCAN_TIMEOUT' }
+        : v))
+    }, budget)
     api<Envelope<ScanData>>('services/scan', { sessionId })
       .then((res) => {
         timeoutRef.current?.()
         timeoutRef.current = null
         if (res?.ok === false) {
+          if (!budgetFailed) setFailureStreak((n) => n + 1)
           const code = res.error?.code ?? ''
-          setView({ phase: 'error', at, data: null, err: trError(tr, code, res.error?.message ?? tr('status.error')) })
+          setView({
+            phase: 'error',
+            at,
+            data: null,
+            err: trError(tr, code, res.error?.message ?? tr('status.error')),
+            errCode: code === '' ? null : code,
+          })
           return
         }
-        setView({ phase: 'done', at, data: res?.data ?? null, err: null })
+        setFailureStreak(0)
+        setView({ phase: 'done', at, data: res?.data ?? null, err: null, errCode: null })
+        // 行可能在操作后消失（停止成功）：焦点掉到 body 时交还列表容器
+        if (typeof document !== 'undefined' && document.activeElement === document.body) {
+          document.getElementById(`${idBase}-scroll`)?.focus()
+        }
       })
       .catch((e: Error) => {
         timeoutRef.current?.()
         timeoutRef.current = null
-        setView({ phase: 'error', at, data: null, err: String(e?.message || e) })
+        if (!budgetFailed) setFailureStreak((n) => n + 1)
+        setView({ phase: 'error', at, data: null, err: String(e?.message || e), errCode: null })
       })
   }, [sessionId, config?.scanTimeoutMs])
 
   React.useEffect(() => { if (visible && view.phase === 'idle') scan() }, [visible, scan, view.phase])
 
-  // 自动轮询：仅在 tab 可见时按 refreshInterval 重扫；扫描进行中不叠新定时器
+  // 页面隐藏（最小化 / 切到其他窗口）时暂停轮询；回到前台立即补扫一次
   React.useEffect(() => {
-    if (!config || !visible) return
-    if (!config.refreshInterval || view.phase === 'scanning') return
-    const cancel = timerCtx?.timeout(() => scan(), config.refreshInterval)
-    return () => { cancel?.() }
-  }, [config, visible, view.phase, scan])
+    const sync = (): void => {
+      const hidden = document.visibilityState === 'hidden'
+      setPageHidden(hidden)
+      if (!hidden && visible && (config?.refreshInterval ?? 0) > 0 && view.phase !== 'scanning') scan()
+    }
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [visible, config?.refreshInterval, scan, view.phase])
+
+  // 自动轮询：tab 可见、页面在前台、且没有扫描在途时才武装定时器。
+  // 失败态按 autoScanDelay 退避：确定性错误（如权限被拒）不再自动重试，
+  // 其余错误 30s 起指数退避——避免每 5s 重挂一次 role=alert 的错误块。
+  React.useEffect(() => {
+    if (!config) return
+    const delay = autoScanDelay({
+      tabVisible: visible,
+      pageHidden,
+      refreshInterval: config.refreshInterval,
+      phase: view.phase,
+      errCode: view.errCode,
+      failureStreak,
+    })
+    if (delay === null) return
+    const cancel = schedulePanelTimeout(() => scan(), delay)
+    return () => { cancel() }
+  }, [config, visible, pageHidden, view.phase, view.errCode, failureStreak, scan])
 
   // ---------- 动作 ----------
   const runAction = (svc: Service, action: 'stop' | 'restart'): void => {
@@ -384,8 +450,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
   const confirmAction = (svc: Service, action: 'stop' | 'restart'): void => {
     if (pending) return
     setPending(true)
-    setConfirming(null)
-    focusAfter(svc.id)
+    // 确认条保持挂载到操作结束：否则取得焦点的「确认」按钮会先被卸载、焦点丢失
     api<Envelope<{ result?: string }>>('services/' + action, { serviceId: svc.id })
       .then((res) => {
         let ok: boolean
@@ -400,14 +465,19 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         }
         setOpResult({ id: svc.id, ok, text })
         showToast(text, ok ? 'success' : undefined)
-        scan()
       })
       .catch(() => {
         const text = tr('status.rpcError')
         setOpResult({ id: svc.id, ok: false, text })
         showToast(text)
       })
-      .finally(() => setPending(false))
+      .finally(() => {
+        setPending(false)
+        setConfirming(null)
+        scan()
+        // 结果行仍在时把焦点还给该行；行已消失则由 focusAfter 回退到列表容器
+        focusAfter(svc.id)
+      })
   }
 
   // ---------- 投影 ----------
@@ -415,15 +485,29 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
     () => groupServices(view.data?.services ?? [], { scope, showUnknown: config?.showUnknown ?? true, query }),
     [view.data, scope, config?.showUnknown, query],
   )
+  // 分组内分页：组头计数保持真实总数，首屏只渲染有界行数
+  const pagedGroups = React.useMemo(() => pageGroups(groups, groupLimits), [groups, groupLimits])
   const shown = countRows(groups)
   const searching = query.trim() !== ''
   const isOpen = (level: Ownership): boolean => searching || !collapsed.includes(level)
   const toggleGroup = (level: Ownership): void => {
     setCollapsed((prev) => prev.includes(level) ? prev.filter((l) => l !== level) : [...prev, level])
   }
-  const clearQuery = (): void => setQuery('')
+  // 范围或搜索变化时**同步**回到首屏分页（在写入点重置，避免先按旧上限渲染一帧）
+  const changeScope = (next: ServiceScope): void => {
+    scopeTouched.current = true
+    setGroupLimits({})
+    setScope(next)
+  }
+  const changeQuery = (next: string): void => {
+    setGroupLimits({})
+    setQuery(next)
+  }
+  const clearQuery = (): void => changeQuery('')
   const scanning = view.phase === 'scanning'
   const failed = view.phase === 'error' || view.phase === 'timeout'
+  const errorHintKey = scanErrorHintKey(view.errCode)
+  const errorHint = errorHintKey === null ? '' : tr(errorHintKey)
 
   return (
     <div className={styles.console}
@@ -441,7 +525,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
           label={tr('scope.filter')}
           value={scope}
           options={SCOPE_VALUES.map((s) => ({ value: s, label: tr(SCOPE_KEY[s]) }))}
-          onChange={(next) => { scopeTouched.current = true; setScope(next) }}
+          onChange={changeScope}
         />
         <Tooltip label={tr('action.refresh')}>
           <button type="button" className={styles.iconBtn} onClick={scan}
@@ -454,7 +538,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
       <div className={styles.searchRow}>
         <Input className={styles.filter} icon={<SearchIcon />} type="text" value={query}
           aria-label={tr('search.ph')} placeholder={tr('search.ph')}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => changeQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape' && query !== '') { e.preventDefault(); clearQuery() } }} />
         {query !== '' ? (
           <button type="button" className={styles.filterClear} onClick={clearQuery}
@@ -484,13 +568,14 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
       {scanning ? <div className={styles.progress} aria-hidden="true" /> : null}
 
       {failed ? (
-        <div className={styles.errorBox} role="alert">
+        <div className={styles.errorBox} role={failureStreak <= 1 ? 'alert' : undefined}>
           <span className={styles.errorIcon} aria-hidden="true"><WarningIcon /></span>
           <div className={styles.errorBody}>
             <div className={styles.errorTitle}>{tr('status.error')}</div>
             <div className={styles.errorDetail}>
               {view.phase === 'timeout' ? tr('err.SCAN_TIMEOUT') : view.err}
             </div>
+            {errorHint === '' ? null : <div className={styles.errorHint}>{errorHint}</div>}
           </div>
           <Button variant="outline" size="sm" onClick={scan}>{tr('action.retry')}</Button>
         </div>
@@ -503,16 +588,18 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         </div>
       ) : null}
 
-      <div id={idBase + '-scope-' + scope + '-panel'} role="tabpanel"
+      <div id={idBase + '-scroll'} tabIndex={-1}
+        role="tabpanel"
         aria-labelledby={idBase + '-scope-' + scope} className={styles.scroll}
         aria-busy={scanning}>
 
         <div role="status" aria-live="polite" className={styles.srOnly}>
           {scanning ? tr('status.scanning') : tr('status.done', { n: shown })}
         </div>
+        <div role="status" aria-live="polite" className={styles.srOnly}>{loadAnnounce}</div>
 
         {(view.data?.partialWarnings ?? []).map((w, i) => (
-          <div key={`w${i}`} className={styles.noteWarn}>{w}</div>
+          <div key={`w${i}`} className={styles.noteWarn} role="status">{w}</div>
         ))}
 
         {groups.length === 0 ? (
@@ -528,7 +615,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
                 <div className={styles.emptyTitle}>{tr('empty.scope')}</div>
                 {scope === 'machine' ? null : (
                   <Button variant="outline" size="sm"
-                    onClick={() => { scopeTouched.current = true; setScope('machine') }}>
+                    onClick={() => changeScope('machine')}>
                     {tr('scope.machine')}
                   </Button>
                 )}
@@ -543,16 +630,16 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
             )
           )
         ) : (
-          groups.map((group) => {
+          pagedGroups.map((group) => {
             const open = isOpen(group.level)
             const bodyId = `${idBase}-group-${group.level}`
             return (
               <section key={group.level} className={styles.group} data-dsh-sc-group={group.level}>
                 <button type="button" className={styles.groupHead} aria-expanded={open}
                   aria-controls={bodyId} onClick={() => toggleGroup(group.level)}>
-                  <span className={styles.groupDot} style={{ color: OWNERSHIP_COLOR[group.level] }} aria-hidden="true">●</span>
+                  <span className={styles.groupDot} style={{ background: OWNERSHIP_COLOR[group.level] }} aria-hidden="true" />
                   <span className={styles.groupLabel}>{tr(OWNERSHIP_KEY[group.level])}</span>
-                  <span className={styles.groupCount}>{group.rows.length}</span>
+                  <span className={styles.groupCount}>{group.total}</span>
                   <span className={styles.groupRule} aria-hidden="true" />
                   <Chevron open={open} />
                 </button>
@@ -571,9 +658,37 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
                       onToggleDetail={() => setExpanded(expanded === svc.id ? null : svc.id)}
                       onAction={(action) => runAction(svc, action)}
                       onConfirm={(action) => confirmAction(svc, action)}
-                      onCancel={() => { setConfirming(null); focusAfter(svc.id) }}
+                      onCancel={() => setConfirming(null)}
                     />
                   ))}
+                  {group.hidden > 0 ? (
+                    <button type="button" className={styles.groupMore} data-dsh-sc="group-more"
+                      aria-label={tr('card.more', { n: group.hidden }) + ' — ' + tr(OWNERSHIP_KEY[group.level])}
+                      onClick={() => {
+                        const source = groups.find((g) => g.level === group.level)
+                        const nextLimit = nextGroupLimit(groupLimits[group.level])
+                        const fullyLoaded = nextLimit >= group.total
+                        setGroupLimits((prev) => ({
+                          ...prev,
+                          [group.level]: nextGroupLimit(prev[group.level]),
+                        }))
+                        setLoadAnnounce(tr('status.shown', {
+                          shown: String(Math.min(nextLimit, group.total)),
+                          total: String(group.total),
+                        }))
+                        // 最后一页加载后按钮会卸载：先把焦点移到新出现的首行，避免掉到 body
+                        if (fullyLoaded) {
+                          const firstNew = source?.rows[group.rows.length]
+                          if (firstNew !== undefined) {
+                            requestAnimationFrame(() => {
+                              document.getElementById(`${idBase}-detail-btn-${firstNew.id}`)?.focus()
+                            })
+                          }
+                        }
+                      }}>
+                      {tr('card.more', { n: group.hidden })}
+                    </button>
+                  ) : null}
                 </div>
               </section>
             )
@@ -615,12 +730,52 @@ function ServiceRow({
   const ports = uniquePorts(svc)
   const url = primaryUrl(svc)
   const controllable = !svc.protected
+  // fail-closed：保护状态无法判定的进程也必须只读，并显式说明原因
+  const protectionUnknown = svc.protectionUnknown === true
+  const protectionLabel = protectionUnknown ? t('own.unverified') : t('own.protected')
   const subtitle = serviceSubtitle(svc)
   const command = svc.commandSummary ?? ''
   const copy = useClipboardCopy(command)
   const detailId = `${idBase}-detail-${svc.id}`
   const visiblePorts = ports.slice(0, 3)
   const hiddenPorts = ports.slice(3)
+  const endpoints = listeningEndpoints(svc)
+  // 端口/证据可能来自旧会话或被拦截的测试夹具：按不可信输入防御式读取
+  const listeners = Array.isArray(svc.listeners) ? svc.listeners : []
+  const evidence = Array.isArray(svc.ownershipEvidence) ? svc.ownershipEvidence : []
+
+  // ---------- 确认条的焦点管理（WCAG 2.4.3 / 4.1.3） ----------
+  const stopRef = React.useRef<HTMLButtonElement | null>(null)
+  const restartRef = React.useRef<HTMLButtonElement | null>(null)
+  const confirmRef = React.useRef<HTMLButtonElement | null>(null)
+  const lastActionRef = React.useRef<'stop' | 'restart' | null>(null)
+  const prevConfirming = React.useRef<ConfirmState | null>(null)
+  const confirmText = confirming === null ? '' : t('confirm.txt', {
+    name: svc.name,
+    pid: String(svc.pid),
+    action: confirming.action === 'stop' ? t('action.stop') : t('action.restart'),
+  })
+  React.useEffect(() => {
+    const previous = prevConfirming.current
+    prevConfirming.current = confirming
+    if (confirming !== null) {
+      // 确认条出现：焦点移入主按钮，读屏由下方常驻 live region 播报确认句
+      requestAnimationFrame(() => confirmRef.current?.focus())
+      return
+    }
+    if (previous !== null && !pending) {
+      // 取消：焦点还给触发动作的按钮；行已消失时回退到列表容器
+      requestAnimationFrame(() => {
+        const button = lastActionRef.current === 'restart' ? restartRef.current : stopRef.current
+        if (button !== null) { button.focus(); return }
+        document.getElementById(`${idBase}-scroll`)?.focus()
+      })
+    }
+  }, [confirming, pending, idBase])
+  const startAction = (action: 'stop' | 'restart'): void => {
+    lastActionRef.current = action
+    onAction(action)
+  }
 
   return (
     <div className={styles.svc} data-dsh-sc="row"
@@ -628,17 +783,20 @@ function ServiceRow({
       data-dsh-sc-ports={ports.join(', ')}
       data-dsh-sc-protected={svc.protected ? '' : undefined}>
       <div className={styles.svcTop}>
-        <span className={styles.svcDot} style={{ color: OWNERSHIP_COLOR[level] }} aria-hidden="true">●</span>
+        <span className={styles.svcDot} style={{ background: OWNERSHIP_COLOR[level] }} aria-hidden="true" />
         <span className={styles.svcName} title={svc.name}>{svc.name}</span>
         {svc.protected ? (
-          <span className={styles.svcLock} title={t('own.protected')} aria-label={t('own.protected')}>
+          <span className={styles.svcLock} title={protectionLabel} role="img" aria-label={protectionLabel}>
             <LockIcon />
           </span>
+        ) : null}
+        {protectionUnknown ? (
+          <span className={styles.svcBlocked} data-dsh-sc="protection-unknown">{protectionLabel}</span>
         ) : null}
 
         <span className={styles.svcPorts}>
           {visiblePorts.map((port) => {
-            const listener = svc.listeners.find((l) => l.port === port && typeof l.url === 'string' && l.url !== '')
+            const listener = listeners.find((l) => l.port === port && typeof l.url === 'string' && l.url !== '')
             return listener !== undefined && listener.url ? (
               <Tooltip key={port} label={t('action.open') + ' localhost:' + String(port)}>
                 <a className={styles.port} href={listener.url} target="_blank" rel="noreferrer"
@@ -652,7 +810,7 @@ function ServiceRow({
           })}
           {hiddenPorts.length > 0 ? (
             <Tooltip label={hiddenPorts.join(' · ')}>
-              <span className={styles.portStatic} aria-label={hiddenPorts.join(', ')}>+{hiddenPorts.length}</span>
+              <span className={styles.portStatic} role="img" aria-label={hiddenPorts.join(', ')}>+{hiddenPorts.length}</span>
             </Tooltip>
           ) : null}
         </span>
@@ -671,18 +829,22 @@ function ServiceRow({
           )}
           {controllable ? (
             <Tooltip label={t('action.stop')}>
-              <button type="button" className={styles.act + ' ' + styles.actDanger} disabled={pending}
+              <button type="button" className={styles.act + ' ' + styles.actDanger}
+                ref={stopRef}
+                aria-disabled={pending ? true : undefined}
                 aria-label={t('action.stop') + ' ' + svc.name}
-                onClick={() => onAction('stop')}>
+                onClick={() => { if (!pending) startAction('stop') }}>
                 <Glyph><rect x="4.5" y="4.5" width="7" height="7" rx="1.6" stroke="currentColor" strokeWidth="1.4" /></Glyph>
               </button>
             </Tooltip>
           ) : null}
           {controllable && svc.restartable ? (
             <Tooltip label={t('action.restart')}>
-              <button type="button" className={styles.act} disabled={pending}
+              <button type="button" className={styles.act}
+                ref={restartRef}
+                aria-disabled={pending ? true : undefined}
                 aria-label={t('action.restart') + ' ' + svc.name}
-                onClick={() => onAction('restart')}>
+                onClick={() => { if (!pending) startAction('restart') }}>
                 <Glyph>
                   <path d="M12.6 6.4A4.8 4.8 0 1 0 13 8.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                   <path d="M12.9 3.1v3.5H9.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -709,33 +871,28 @@ function ServiceRow({
         <span className={styles.svcPath} title={svc.cwd ?? subtitle}>{subtitle}</span>
       </div>
 
+      {/* 常驻 live region：确认条出现/清理时播报确认句（role=group 本身不是 live） */}
+      <span role="status" aria-live="polite" className={styles.srOnly}>{confirmText}</span>
+
       {confirming === null ? null : (
         <div className={styles.confirm} role="group"
-          aria-label={t('confirm.txt', {
-            name: svc.name,
-            pid: String(svc.pid),
-            action: confirming.action === 'stop' ? t('action.stop') : t('action.restart'),
-          })}>
+          aria-label={confirmText}>
           <span className={styles.confirmIcon} aria-hidden="true"><WarningIcon /></span>
-          <span className={styles.confirmTxt}>
-            {t('confirm.txt', {
-              name: svc.name,
-              pid: String(svc.pid),
-              action: confirming.action === 'stop' ? t('action.stop') : t('action.restart'),
-            })}
-          </span>
+          <span className={styles.confirmTxt}>{confirmText}</span>
           <span className={styles.confirmActions}>
-            <Button variant="primary" size="sm" disabled={pending}
-              onClick={() => onConfirm(confirming.action)}>
+            <Button variant="primary" size="sm" ref={confirmRef}
+              aria-disabled={pending ? true : undefined}
+              onClick={() => { if (!pending) onConfirm(confirming.action) }}>
               {pending ? t('action.pending') : t('action.confirm')}
             </Button>
-            <Button variant="outline" size="sm" onClick={onCancel}>{t('action.cancel')}</Button>
+            <Button variant="outline" size="sm" onClick={() => { if (!pending) onCancel() }}>{t('action.cancel')}</Button>
           </span>
         </div>
       )}
 
       {result === null ? null : (
-        <div className={styles.result} data-ok={result.ok ? '' : undefined}>
+        <div className={styles.result} data-ok={result.ok ? '' : undefined}
+          role={result.ok ? 'status' : 'alert'}>
           <span className={styles.resultMark} aria-hidden="true">{result.ok ? '✓' : '✕'}</span>
           <span>{result.text}</span>
         </div>
@@ -766,13 +923,30 @@ function ServiceRow({
           <dt>{t('detail.serviceId')}</dt>
           <dd className={styles.mono}>{svc.id}</dd>
         </dl>
+        <div className={styles.endpointBlock}>
+          <div className={styles.evidenceTitle}>{t('svc.ports')}</div>
+          <div className={styles.endpointList}>
+            {endpoints.length === 0 ? <span className={styles.evidenceItem}>—</span> : endpoints.map((endpoint) => (
+              endpoint.url === null ? (
+                <span key={endpoint.port} className={styles.portStatic}>
+                  {endpoint.host === '' ? ':' + String(endpoint.port) : endpoint.host + ':' + String(endpoint.port)}
+                </span>
+              ) : (
+                <a key={endpoint.port} className={styles.port} href={endpoint.url} target="_blank" rel="noreferrer"
+                  aria-label={t('action.open') + ' localhost:' + String(endpoint.port)}>
+                  {endpoint.port}<span className={styles.portArrow} aria-hidden="true">↗</span>
+                </a>
+              )
+            ))}
+          </div>
+        </div>
         <div className={styles.evidence}>
           <div className={styles.evidenceTitle}>{t('detail.evidence')}</div>
-          {svc.ownershipEvidence.length === 0 ? (
+          {evidence.length === 0 ? (
             <div className={styles.evidenceItem}>—</div>
           ) : (
             <ul className={styles.evidenceList}>
-              {svc.ownershipEvidence.map((ev, i) => (
+              {evidence.map((ev, i) => (
                 <li key={i} className={styles.evidenceItem}>{ev}</li>
               ))}
             </ul>

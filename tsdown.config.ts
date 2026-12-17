@@ -47,6 +47,7 @@ const nodeLib: UserConfig = {
   name: ID,
   entry: [
     'src/index.ts',
+    'src/client/client-timer.ts',
     'src/client/i18n.ts',
     'src/client/dictionaries.ts',
     'src/client/locales/pt.ts',

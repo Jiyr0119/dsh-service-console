@@ -68,6 +68,8 @@ export interface ServiceListRow {
   ports: string
   ownership: Ownership
   protected: boolean
+  /** 保护状态无法判定（宿主扫描不完整；卡片显示「无法判定」而不是「受保护」） */
+  protectionUnknown?: boolean
   /** 能否安全重启（meta 缺失时保守为 false：不提供重启入口） */
   restartable: boolean
   /** 可打开的 localhost URL；非本机监听 / 旧 meta 为 null */
@@ -135,6 +137,7 @@ function projectRow(value: unknown): ServiceListRow | null {
     ports: typeof raw.ports === 'string' ? raw.ports.slice(0, 200) : '',
     ownership: ownershipOf(raw.ownership),
     protected: raw.protected === true,
+    protectionUnknown: raw.protectionUnknown === true,
     restartable: raw.restartable === true,
     url,
   }
@@ -200,6 +203,8 @@ export interface ScanServiceLike {
   name: string
   ownership: Ownership
   protected: boolean
+  /** 保护状态无法判定（宿主扫描不完整；UI 显示「无法判定」而不是「已保护」） */
+  protectionUnknown?: boolean
   /** 逗号分隔端口 */
   ports: string
   /** 进程 pid（缺失为 0，仅用于展示） */
@@ -247,6 +252,7 @@ export function selectSessionServices(services: unknown): ScanServiceLike[] {
       name: typeof raw.name === 'string' && raw.name !== '' ? raw.name.slice(0, 200) : id,
       ownership: 'conversation-confirmed',
       protected: raw.protected === true,
+      protectionUnknown: raw.protectionUnknown === true,
       ports,
       pid: typeof raw.pid === 'number' && Number.isFinite(raw.pid) ? raw.pid : 0,
       // 只认宿主明确给出的 restartable；缺失/坏形状一律保守为 false（不提供重启入口）

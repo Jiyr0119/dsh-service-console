@@ -54,6 +54,7 @@ export function errorStatus(code: string): number {
     case 'FORBIDDEN_REMOTE': return 403
     case 'BAD_REQUEST': return 400
     case 'PROTECTED_PROCESS': return 409
+    case 'PROTECTION_UNKNOWN': return 409
     case 'RESTART_UNSAFE': return 409
     case 'UNKNOWN_OWNERSHIP': return 409
     case 'GRACEFUL_TIMEOUT': return 504

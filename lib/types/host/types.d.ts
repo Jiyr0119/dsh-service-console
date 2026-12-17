@@ -24,6 +24,12 @@ export interface Service {
     listeners: Listener[];
     restartable: boolean;
     protected: boolean;
+    /**
+     * 保护状态无法判定（扫描不完整，fail-closed）。
+     * 为 true 时 `protected` 也必为 true：UI 必须显示「无法判定，禁止操作」，
+     * 生命周期接口直接拒绝，不得把「没有证据」当成「不受保护」。
+     */
+    protectionUnknown?: boolean;
     ownershipEvidence: string[];
     fingerprint: string;
 }

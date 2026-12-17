@@ -22,15 +22,9 @@ export declare const DOCK_POLL_COLLAPSED_MS = 30000;
 export declare const DOCK_POLL_EXPANDED_MS = 10000;
 /** 动作结果提示停留时长 */
 export declare const DOCK_NOTICE_MS = 4000;
-interface TimerLike {
-    interval(callback: () => void, delay: number): () => void;
-}
-/** 注入平台 timer（与面板共用同一份服务） */
-export declare function bindDockTimer(t: TimerLike): void;
 export interface ServiceDockProps {
     t: ConsoleT;
     /** 会话作用域 inject face 注入 */
     sessionId: string;
 }
 export declare function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElement | null;
-export {};

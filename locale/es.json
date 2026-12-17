@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Consola de servicios",
-    "description": "Detecta los puertos TCP en escucha de esta máquina, atribuye cada servicio a una conversación, al espacio de trabajo o a la máquina, y detiene o reinicia servidores locales de forma segura. Se muestra como pestaña de la barra lateral derecha, panel «Servicios en segundo plano» dentro de la conversación y tarjeta de la herramienta service_list.",
+    "description": "Lista los puertos locales en escucha, atribuye cada servicio a este chat, al espacio de trabajo o a la máquina, y detiene o reinicia servidores de desarrollo locales desde la pestaña «Consola de servicios» de la barra lateral derecha. Las listas grandes se paginan; los errores de exploración sugieren soluciones. Solo lee datos locales; los procesos protegidos son de solo lectura; macOS/Linux.",
     "detail": "docs/DETAIL.md"
   }
 }

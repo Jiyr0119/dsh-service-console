@@ -28,13 +28,12 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
         } | undefined;
     }
 }
-/** cordis-plugin-timer 的最小结构化面（客户端只用 timeout） */
-interface TimerLike {
-    timeout(callback: () => void, delay: number): () => void;
-}
-type ClientContext = Context & {
-    timer: TimerLike;
-};
+/**
+ * 客户端 ctx：**不再**把 `timer` 声明成静态服务依赖。
+ * 静态 `inject: ['timer', …]` 会让没有 timer provider 的组合把整个插件永远卡在
+ * PENDING（面板/设置页静默消失，比崩溃更难查）；改为 apply 里可选 `ctx.get('timer')`。
+ */
+type ClientContext = Context;
 declare const _default: {
     inject: string[];
     apply(ctx: ClientContext): void;

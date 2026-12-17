@@ -1,4 +1,4 @@
-# DSH Service Console
+# 服务控制台
 
 [English](./README.md) | **简体中文**
 
@@ -13,17 +13,17 @@
   ⭐ 顺手留颗 Star，作者能高兴一整天 · <a href="https://github.com/Jiyr0119/dsh-service-console">行，给你一颗 Star</a>
 </p>
 
-> A local development service console for DSH: discover listening ports, identify services related to the current conversation or workspace, and safely inspect, stop, or restart them.
->
 > **DSH 本地开发服务控制台：发现监听端口，识别与当前对话或工作区相关的服务，并安全地查看、停止和重启。**
 
-面向 DeepSeek Harness Web UI 的单职责插件。当模型（或你）启动本地开发服务（`npm run dev`、Vite、Next.js、Uvicorn、Express、Rust 等）时，Service Console 在一个地方把它们展示出来：监听了哪些端口、由什么命令和目录启动、是否属于当前对话或工作区、能否安全停止或重启。
+面向 DeepSeek Harness Web UI 的单职责插件。当模型（或你）启动本地开发服务（`npm run dev`、Vite、Next.js、Uvicorn、Express、Rust 等）时，「服务控制台」在一个地方把它们展示出来：监听了哪些端口、由什么命令和目录启动、是否属于当前对话或工作区、能否安全停止或重启。
 
 ## 功能
 
 - **服务发现** — 扫描监听 TCP 端口，关联 PID、PPID、命令、工作目录、进程组与启动时间（macOS/Linux）。服务名取自可执行文件或 App 包（`postgres`、`rapportd`、`DeepSeek Harness`），不再是一列原始路径。
 - **归属与风险** — 五级归属：`本次对话`（与会话启动台账匹配，并按调用方会话收窄）、`工作区`、`本机其他`、`未知`、`受保护`。面板按这五档分组；`受保护` 收进一个默认折叠的分组，系统进程不会再淹没开发服务。
 - **端口面板** — 每个监听端口是一枚紧凑胶囊，点击即打开 `localhost:<port>`；每行保持两行密度：可读名称、端口、PID 与工作目录。
+- **大列表** — 每个归属分组首屏只渲染前 40 行，其余按需加载；几百个监听端口的繁忙机器也能即刻打开。
+- **可操作错误与完整端点** — 扫描超时 / 失败 / 无权限各自给出具体下一步；检查器列出全部监听端点（不再只有前 3 枚胶囊），页面隐藏时暂停自动刷新。
 - **受控操作** — 对进程组优雅停止；对保存了安全启动命令的服务重启。每个动作均二次确认，并在操作前重新校验快照。
 - **安全防护** — 任何信号前校验 PID 复用 / fingerprint；未知与受保护服务只读；强制终止默认关闭；无隐式自动清理；命令输出脱敏。
 - **全量本机服务** — 本机全部监听服务仍然可达：`本机其他` 与 `未知` 在「本机」范围出现，`受保护` 留在自己的折叠分组里，不再挤满工作区视图。
@@ -41,9 +41,9 @@
 dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 ```
 
-安装后刷新 DSH Web UI。控制台是一个**右侧栏 tab**，从以下位置打开：
+安装后刷新 DSH Web UI。控制台是一个**右侧栏标签页**，从以下位置打开：
 
-- 右侧栏 **Start 页的卡片**（`Service Console`）；
+- 右侧栏引导页的 **Start 卡片**（`服务控制台`）；
 - **`⌘⇧S`**（macOS；Windows Web 为 `Ctrl+Shift+S`，可在 DSH 快捷键设置里改键）；
 - 本会话有归属服务时，输入框上方的 **「后台服务」面板**：直接列出本会话启动的服务，行内停止/重启不经过模型；
 - 模型列出服务时的 **`service_list` 聊天卡片**。
@@ -58,7 +58,7 @@ dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 
 ## 界面预览
 
-![Service Console 0.15.0：按归属分组的端口面板与可点击端口胶囊](./assets/service-console-0.15.0.png)
+![Service Console：按归属分组的端口面板与可点击端口胶囊](./assets/service-console-0.15.0.png)
 
 预览展示右侧栏里的控制台：服务按归属分组（本次对话 / 工作区 / 本机其他 / 未知 / 受保护），每行是可读名称、可点击端口胶囊、PID 与工作目录；受保护进程收在一个折叠分组里。
 
@@ -96,6 +96,7 @@ npm test          # 单元 + 集成测试（node --test）
 | `test/process-inspector.test.mjs` | 单元测试 | 平台输出解析（`parseLstart`、`parseListenRows`、`parsePsRows`、`parseAddress`）、命令脱敏、五级归属分类 |
 | `test/host-more.test.mjs` | 单元测试 | 配置校验、会话台账、基于 fake 依赖的生命周期状态机（停止/重启）、服务聚合与 fingerprint 稳定性 |
 | `test/integration.test.mjs` | 集成测试 | 真实系统命令 + 测试自建的临时 HTTP 服务；只对测试自有进程发信号 |
+| `test/service-model.test.mjs` | 单元测试 | 范围 / 归属投影、展示名、大列表分页、端点去重、扫描错误提示、自动轮询调度 |
 
 ```bash
 npm test                                                       # 全部用例

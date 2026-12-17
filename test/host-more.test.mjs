@@ -239,6 +239,16 @@ test('validateConfigPatch：未知键与越界值都被拒绝，合法补丁通�
   assert.equal(validateConfigPatch({ defaultScope: 'galaxy' }).ok, false)
 })
 
+test('validateConfigPatch：设置页的「扫描超时预算」可通过 schema 校验（1000–30000）', () => {
+  assert.equal(validateConfigPatch({ scanTimeoutMs: 10000 }).ok, true)
+  const ok = validateConfigPatch({ scanTimeoutMs: 12000 })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.next.scanTimeoutMs, 12000, '合法值要进入持久化补丁')
+  assert.equal(validateConfigPatch({ scanTimeoutMs: 999 }).ok, false, '低于 schema 下限拒绝')
+  assert.equal(validateConfigPatch({ scanTimeoutMs: 30001 }).ok, false, '高于 schema 上限拒绝')
+  assert.equal(validateConfigPatch({ scanTimeoutMs: '8000' }).ok, false, '类型错误拒绝')
+})
+
 // ---------- M9：扫描失败 → 结构化错误码（不是「0 个服务」） ----------
 test('buildSnapshot：监听扫描失败时带 scanError，且不伪装成空列表', async () => {
   const failing = (command) => (

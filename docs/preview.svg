@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
   <!-- Service Console — text-free feature illustration (readable in light and dark themes). -->
+  <!-- Geometry inset: the outer group keeps every important element ≥32 canvas units from the edges. -->
+  <g transform="translate(22.4 10.5) scale(0.93)">
   <g stroke="#8E939B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
     <!-- chat column -->
     <rect x="24" y="24" width="356" height="252" rx="14" />
@@ -61,5 +63,6 @@
   <g stroke="#4C8DFF" stroke-width="1.4">
     <rect x="548" y="190" width="44" height="16" rx="8" />
     <path d="M556 198h9M563 194l4 4-4 4" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
   </g>
 </svg>

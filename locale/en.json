@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Service console",
-    "description": "Discovers listening TCP ports on this machine, attributes each service to a conversation, workspace, or the machine, and safely stops or restarts local dev servers. Shown as a right-Sidebar tab, an in-conversation Background services panel, and an actionable chat card for the service_list tool.",
+    "description": "Lists listening ports, attributes services to chat, workspace, or machine, and stops or restarts dev servers from the right sidebar Service Console tab. Large lists page; scan errors suggest fixes; local data only; protected processes read-only; macOS/Linux.",
     "detail": "docs/DETAIL.md"
   }
 }

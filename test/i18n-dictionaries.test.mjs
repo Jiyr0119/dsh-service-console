@@ -40,3 +40,14 @@ test('没有空字符串 / 未翻译的原始键', () => {
     }
   }
 })
+
+test('扫描预算控件与 fail-closed 文案：8 语言都有可展示的值（死路提示回归）', () => {
+  for (const [lang, dict] of Object.entries(dicts)) {
+    assert.ok(dict['settings.scanTimeout'].trim() !== '', lang + ': settings.scanTimeout')
+    assert.ok(dict['settings.scanTimeout.desc'].trim() !== '', lang + ': settings.scanTimeout.desc')
+    assert.ok(dict['own.unverified'].trim() !== '', lang + ': own.unverified')
+    assert.ok(dict['err.PROTECTION_UNKNOWN'].trim() !== '', lang + ': err.PROTECTION_UNKNOWN')
+    assert.match(dict['card.more'], /\{n\}/, lang + ': 加载更多需保留剩余数量占位符')
+    assert.match(dict['status.shown'], /\{shown\}[\s\S]*\{total\}/, lang + ': 已显示 X / Y 占位符')
+  }
+})
