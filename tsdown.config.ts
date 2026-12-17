@@ -56,6 +56,7 @@ const nodeLib: UserConfig = {
     'src/client/locales/es.ts',
     'src/client/locales/ja.ts',
     'src/client/service-list-view.ts',
+    'src/client/service-model.ts',
     'src/host/process-inspector.ts',
     'src/host/redaction.ts',
     'src/host/ownership.ts',

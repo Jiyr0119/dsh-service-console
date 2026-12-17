@@ -250,6 +250,33 @@ export interface RawProcess {
   user: string | null
 }
 
+/**
+ * 进程展示名：把可执行文件路径压成人类可读的名字。
+ *
+ * `ps` 的首 token 是完整路径（`/System/.../ControlCenter`、`/usr/libexec/rapportd`），
+ * 直接当服务名会让面板变成一列路径。规则：
+ * - macOS `.app` 包内进程取 App 名（`DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness` → `DeepSeek Harness`）
+ * - 其余取 basename（`postgres`、`rapportd`、`node`）
+ * - 去掉 ps 附加的 ` (deleted)` / ` (2024-…)` 后缀
+ *
+ * 只做展示，不参与身份判定（serviceId / fingerprint 仍用完整命令）。
+ */
+export function displayNameOf(command: string | null | undefined): string | null {
+  const raw = String(command ?? '').trim()
+  if (raw === '') return null
+  const normalizedRaw = raw.replace(/\\/g, '/')
+  // ps 输出不引号包裹含空格的路径：先在整条命令里找 .app 包，避免把
+  // `/Applications/DeepSeek Harness.app` 截成 `/Applications/DeepSeek`。
+  const bundle = /([^/]+)\.app\/Contents\//i.exec(normalizedRaw)
+  if (bundle !== null) return bundle[1].trim()
+  const quoted = /^(["'])(.*?)\1/.exec(raw)
+  const executable = (quoted !== null ? quoted[2] : raw.split(/\s+/)[0] ?? '').trim()
+  if (executable === '') return null
+  const normalized = executable.replace(/\\/g, '/')
+  const base = normalized.split('/').pop() ?? normalized
+  return base.replace(/\s+\(deleted\)$/i, '').replace(/\s+\([^)]*\)$/i, '') || base
+}
+
 export interface RawListener {
   pid: number
   host: string
@@ -337,13 +364,12 @@ export async function scanRaw(
     if (psRes.code === 125) partialWarnings.push('ps detail aborted')
     else if (psRes.code !== 0 && psRes.code !== null) partialWarnings.push('ps detail partial')
     for (const row of parsePsCombined(psRes.stdout)) {
-      const first = String(row.command).split(/\s+/)[0]
       procs.set(row.pid, {
         pid: row.pid,
         ppid: row.ppid,
         startedAt: row.startedAt,
         command: row.command || null,
-        name: first || null,
+        name: displayNameOf(row.command),
         pgid: row.pgid,
         cwd: cwdByPid.get(row.pid) ?? null,
         user: row.user,

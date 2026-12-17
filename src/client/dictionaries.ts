@@ -23,6 +23,7 @@ export const ZH_DICT = {
   // 状态
   'status.scanning': '正在扫描…',
   'status.done': '{n} 项服务',
+  'status.scannedAt': '扫描于 {time}',
   'status.lastScan': '最近扫描',
   'status.error': '扫描失败',
   'status.loading': '加载中…',
@@ -31,6 +32,10 @@ export const ZH_DICT = {
 
   // 服务列表
   'svc.noSvc': '未发现服务',
+  'empty.hint': '启动一个本地服务后，它会自动出现在这里',
+  'empty.filter': '没有匹配的服务',
+  'empty.scope': '此范围内没有服务，可切换范围查看其他服务',
+  'empty.clear': '清空搜索',
   'card.summary': '{count}/{total} 项服务',
   'card.more': '还有 {n} 项…',
   'card.confirm': '确认对 {name} 执行{action}？',
@@ -59,6 +64,8 @@ export const ZH_DICT = {
   'action.confirm': '确认',
   'action.cancel': '取消',
   'action.pending': '处理中…',
+  'action.refresh': '重新扫描',
+  'action.retry': '重试',
 
   // 确认对话框
   'confirm.stop': '确认停止?',
@@ -69,10 +76,11 @@ export const ZH_DICT = {
   'result.stopped': '已停止',
   'result.restarted': '已重启',
   'result.error': '操作失败',
+  'result.copied': '已复制',
 
   // 归属标签
   'own.conversation': '本次对话',
-  'own.workspace': '工作区推断',
+  'own.workspace': '工作区',
   'own.other': '本机其他',
   'own.unknown': '未知',
   'own.protected': '受保护',
@@ -86,12 +94,13 @@ export const ZH_DICT = {
 
   // 详情面板
   'detail.title': '详情',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': '服务记录',
+  'detail.serviceId': '服务 ID',
+  'detail.process': '进程',
+  'detail.parent': '父进程',
+  'detail.started': '启动于',
   'detail.evidence': '归属证据',
+  'detail.copyCommand': '复制命令',
 
   // 错误
   'err.PERMISSION_DENIED': '没有权限读取或控制该服务',
@@ -116,6 +125,7 @@ export const ZH_DICT = {
   // 设置
   'settings.title': '面板设置',
   'settings.general': '通用',
+  'settings.advanced': '高级',
   'settings.refreshInterval': '自动刷新间隔',
   'settings.refresh.desc': '面板打开时定期自动重新扫描',
   'settings.refreshOff': '关闭',
@@ -157,6 +167,7 @@ export const EN_DICT = {
   // 状态
   'status.scanning': 'Scanning…',
   'status.done': '{n} services',
+  'status.scannedAt': 'Scanned {time}',
   'status.lastScan': 'Last scan',
   'status.error': 'Scan failed',
   'status.loading': 'Loading…',
@@ -165,6 +176,10 @@ export const EN_DICT = {
 
   // 服务列表
   'svc.noSvc': 'no services found',
+  'empty.hint': 'Start a local service and it will appear here',
+  'empty.filter': 'No matching services',
+  'empty.scope': 'No services in this scope. Switch scopes to see more',
+  'empty.clear': 'Clear search',
   'card.summary': '{count}/{total} services',
   'card.more': '{n} more…',
   'card.confirm': 'Run {action} on {name}?',
@@ -193,6 +208,8 @@ export const EN_DICT = {
   'action.confirm': 'OK',
   'action.cancel': 'Cancel',
   'action.pending': 'Working…',
+  'action.refresh': 'Rescan',
+  'action.retry': 'Retry',
 
   // 确认对话框
   'confirm.stop': 'Confirm stop?',
@@ -203,6 +220,7 @@ export const EN_DICT = {
   'result.stopped': 'Stopped',
   'result.restarted': 'Restarted',
   'result.error': 'Action failed',
+  'result.copied': 'Copied',
 
   // 归属标签
   'own.conversation': 'This chat',
@@ -220,12 +238,13 @@ export const EN_DICT = {
 
   // 详情面板
   'detail.title': 'Detail',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': 'Service record',
+  'detail.serviceId': 'Service ID',
+  'detail.process': 'Process',
+  'detail.parent': 'Parent process',
+  'detail.started': 'Started',
   'detail.evidence': 'Ownership evidence',
+  'detail.copyCommand': 'Copy command',
 
   // 错误
   'err.PERMISSION_DENIED': 'No permission',
@@ -250,6 +269,7 @@ export const EN_DICT = {
   // 设置
   'settings.title': 'Panel settings',
   'settings.general': 'General',
+  'settings.advanced': 'Advanced',
   'settings.refreshInterval': 'Auto-refresh interval',
   'settings.refresh.desc': 'Re-scan automatically while the panel is open',
   'settings.refreshOff': 'Off',

@@ -78,6 +78,18 @@ export interface RawProcess {
     /** 进程属主（来自同一次 ps 调用；root 判定用） */
     user: string | null;
 }
+/**
+ * 进程展示名：把可执行文件路径压成人类可读的名字。
+ *
+ * `ps` 的首 token 是完整路径（`/System/.../ControlCenter`、`/usr/libexec/rapportd`），
+ * 直接当服务名会让面板变成一列路径。规则：
+ * - macOS `.app` 包内进程取 App 名（`DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness` → `DeepSeek Harness`）
+ * - 其余取 basename（`postgres`、`rapportd`、`node`）
+ * - 去掉 ps 附加的 ` (deleted)` / ` (2024-…)` 后缀
+ *
+ * 只做展示，不参与身份判定（serviceId / fingerprint 仍用完整命令）。
+ */
+export declare function displayNameOf(command: string | null | undefined): string | null;
 export interface RawListener {
     pid: number;
     host: string;

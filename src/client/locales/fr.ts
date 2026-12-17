@@ -13,6 +13,7 @@ export const FR_DICT = {
 
   'status.scanning': 'Analyse…',
   'status.done': '{n} services',
+  'status.scannedAt': 'Analysé à {time}',
   'status.lastScan': 'Dernière analyse',
   'status.error': 'Échec de l’analyse',
   'status.loading': 'Chargement…',
@@ -20,6 +21,10 @@ export const FR_DICT = {
   'status.rpcError': 'L’API locale ne répond pas',
 
   'svc.noSvc': 'aucun service trouvé',
+  'empty.hint': 'Démarrez un service local et il apparaîtra ici',
+  'empty.filter': 'Aucun service correspondant',
+  'empty.scope': 'Aucun service dans cette portée. Changez de portée pour en voir d’autres',
+  'empty.clear': 'Effacer la recherche',
   'card.summary': '{count}/{total} services',
   'card.more': '{n} de plus…',
   'card.confirm': '{action} {name} ?',
@@ -41,6 +46,8 @@ export const FR_DICT = {
   'svc.cwd': 'Répertoire',
 
   'action.stop': 'Arrêter',
+  'action.refresh': 'Relancer l’analyse',
+  'action.retry': 'Réessayer',
   'action.restart': 'Redémarrer',
   'action.detail': 'Détail',
   'action.open': 'Ouvrir',
@@ -55,6 +62,7 @@ export const FR_DICT = {
   'result.stopped': 'Arrêté',
   'result.restarted': 'Redémarré',
   'result.error': 'Échec de l’action',
+  'result.copied': 'Copié',
 
   'own.conversation': 'Cette conversation',
   'own.workspace': 'Espace de travail',
@@ -69,12 +77,13 @@ export const FR_DICT = {
   'scope.machineWarn': 'Le périmètre machine peut affecter des services d’autres projets',
 
   'detail.title': 'Détail',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': 'Fiche du service',
+  'detail.serviceId': 'ID du service',
+  'detail.process': 'Processus',
+  'detail.parent': 'Processus parent',
+  'detail.started': 'Démarré',
   'detail.evidence': 'Preuves d’attribution',
+  'detail.copyCommand': 'Copier la commande',
 
   'err.PERMISSION_DENIED': 'Accès refusé à ce service',
   'err.TARGET_GONE': 'Le service est terminé',
@@ -96,6 +105,7 @@ export const FR_DICT = {
 
   'settings.title': 'Réglages du panneau',
   'settings.general': 'Général',
+  'settings.advanced': 'Avancé',
   'settings.refreshInterval': 'Intervalle d’actualisation',
   'settings.refresh.desc': 'Réanalyser pendant que le panneau est ouvert',
   'settings.refreshOff': 'Désactivé',

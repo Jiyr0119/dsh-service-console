@@ -13,6 +13,7 @@ export const ES_DICT = {
 
   'status.scanning': 'Explorando…',
   'status.done': '{n} servicios',
+  'status.scannedAt': 'Escaneado a las {time}',
   'status.lastScan': 'Última exploración',
   'status.error': 'La exploración falló',
   'status.loading': 'Cargando…',
@@ -20,6 +21,10 @@ export const ES_DICT = {
   'status.rpcError': 'La API local no responde',
 
   'svc.noSvc': 'no se encontraron servicios',
+  'empty.hint': 'Inicia un servicio local y aparecerá aquí',
+  'empty.filter': 'No hay servicios coincidentes',
+  'empty.scope': 'No hay servicios en este ámbito. Cambia de ámbito para ver más',
+  'empty.clear': 'Borrar búsqueda',
   'card.summary': '{count}/{total} servicios',
   'card.more': '{n} más…',
   'card.confirm': '¿{action} {name}?',
@@ -41,6 +46,8 @@ export const ES_DICT = {
   'svc.cwd': 'Directorio',
 
   'action.stop': 'Detener',
+  'action.refresh': 'Volver a escanear',
+  'action.retry': 'Reintentar',
   'action.restart': 'Reiniciar',
   'action.detail': 'Detalle',
   'action.open': 'Abrir',
@@ -55,6 +62,7 @@ export const ES_DICT = {
   'result.stopped': 'Detenido',
   'result.restarted': 'Reiniciado',
   'result.error': 'La acción falló',
+  'result.copied': 'Copiado',
 
   'own.conversation': 'Este chat',
   'own.workspace': 'Espacio de trabajo',
@@ -69,12 +77,13 @@ export const ES_DICT = {
   'scope.machineWarn': 'El ámbito de máquina puede afectar a servicios de otros proyectos',
 
   'detail.title': 'Detalle',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': 'Registro del servicio',
+  'detail.serviceId': 'ID del servicio',
+  'detail.process': 'Proceso',
+  'detail.parent': 'Proceso padre',
+  'detail.started': 'Iniciado',
   'detail.evidence': 'Evidencia de atribución',
+  'detail.copyCommand': 'Copiar comando',
 
   'err.PERMISSION_DENIED': 'Sin permiso para este servicio',
   'err.TARGET_GONE': 'El servicio ya terminó',
@@ -96,6 +105,7 @@ export const ES_DICT = {
 
   'settings.title': 'Ajustes del panel',
   'settings.general': 'General',
+  'settings.advanced': 'Avanzado',
   'settings.refreshInterval': 'Intervalo de actualización',
   'settings.refresh.desc': 'Vuelve a explorar mientras el panel está abierto',
   'settings.refreshOff': 'Desactivado',

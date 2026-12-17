@@ -33,8 +33,9 @@ const CRITICAL_NAMES = new Set([
   'loginwindow',
 ])
 
-// 系统目录（/private/tmp 与 /private/var/folders 是开发临时目录，明确排除）
-const SYSTEM_CWD_RE = /^(\/System\/|\/usr\/|\/bin\/|\/sbin\/|\/Library\/|\/private\/etc\/|\/private\/var\/(?!folders|tmp))/
+// 系统目录（/private/tmp 与 /private/var/folders 是开发临时目录，明确排除；
+// /usr/local 是 Homebrew 的用户安装前缀，`postgres` 等开发服务常在其下，不能算系统目录）
+const SYSTEM_CWD_RE = /^(\/System\/|\/usr\/(?!local\/)|\/bin\/|\/sbin\/|\/Library\/|\/private\/etc\/|\/private\/var\/(?!folders|tmp))/
 
 // 系统可执行文件路径（不含 /usr/local 与 /opt —— 那是用户/包管理器安装的软件，不能误伤 dev 工具链）
 const SYSTEM_BIN_RE = /^(\/System\/|\/bin\/|\/sbin\/|\/usr\/bin\/|\/usr\/sbin\/|\/usr\/libexec\/|\/Library\/|\/private\/etc\/)/

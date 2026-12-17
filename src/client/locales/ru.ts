@@ -13,6 +13,7 @@ export const RU_DICT = {
 
   'status.scanning': 'Сканирование…',
   'status.done': 'Сервисов: {n}',
+  'status.scannedAt': 'Сканировано в {time}',
   'status.lastScan': 'Последнее сканирование',
   'status.error': 'Сканирование не удалось',
   'status.loading': 'Загрузка…',
@@ -20,6 +21,10 @@ export const RU_DICT = {
   'status.rpcError': 'Локальный API не отвечает',
 
   'svc.noSvc': 'сервисы не найдены',
+  'empty.hint': 'Запустите локальный сервис, и он появится здесь',
+  'empty.filter': 'Нет подходящих сервисов',
+  'empty.scope': 'В этой области нет сервисов. Смените область, чтобы увидеть другие',
+  'empty.clear': 'Очистить поиск',
   'card.summary': 'Сервисов: {count}/{total}',
   'card.more': 'ещё {n}…',
   'card.confirm': '{action} {name}?',
@@ -41,6 +46,8 @@ export const RU_DICT = {
   'svc.cwd': 'Рабочий каталог',
 
   'action.stop': 'Остановить',
+  'action.refresh': 'Сканировать снова',
+  'action.retry': 'Повторить',
   'action.restart': 'Перезапустить',
   'action.detail': 'Детали',
   'action.open': 'Открыть',
@@ -55,6 +62,7 @@ export const RU_DICT = {
   'result.stopped': 'Остановлен',
   'result.restarted': 'Перезапущен',
   'result.error': 'Действие не удалось',
+  'result.copied': 'Скопировано',
 
   'own.conversation': 'Этот чат',
   'own.workspace': 'Рабочая область',
@@ -69,12 +77,13 @@ export const RU_DICT = {
   'scope.machineWarn': 'Область «машина» может затрагивать сервисы других проектов',
 
   'detail.title': 'Детали',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': 'Запись сервиса',
+  'detail.serviceId': 'ID сервиса',
+  'detail.process': 'Процесс',
+  'detail.parent': 'Родительский процесс',
+  'detail.started': 'Запущен',
   'detail.evidence': 'Основания атрибуции',
+  'detail.copyCommand': 'Копировать команду',
 
   'err.PERMISSION_DENIED': 'Нет доступа к этому сервису',
   'err.TARGET_GONE': 'Сервис уже завершён',
@@ -96,6 +105,7 @@ export const RU_DICT = {
 
   'settings.title': 'Настройки панели',
   'settings.general': 'Общие',
+  'settings.advanced': 'Дополнительно',
   'settings.refreshInterval': 'Интервал автообновления',
   'settings.refresh.desc': 'Повторять сканирование, пока панель открыта',
   'settings.refreshOff': 'Выкл.',

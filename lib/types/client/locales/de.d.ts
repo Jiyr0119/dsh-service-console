@@ -7,12 +7,17 @@ export declare const DE_DICT: {
     'search.ph': string;
     'status.scanning': string;
     'status.done': string;
+    'status.scannedAt': string;
     'status.lastScan': string;
     'status.error': string;
     'status.loading': string;
     'shortcut.noSession': string;
     'status.rpcError': string;
     'svc.noSvc': string;
+    'empty.hint': string;
+    'empty.filter': string;
+    'empty.scope': string;
+    'empty.clear': string;
     'card.summary': string;
     'card.more': string;
     'card.confirm': string;
@@ -33,6 +38,8 @@ export declare const DE_DICT: {
     'svc.command': string;
     'svc.cwd': string;
     'action.stop': string;
+    'action.refresh': string;
+    'action.retry': string;
     'action.restart': string;
     'action.detail': string;
     'action.open': string;
@@ -45,6 +52,7 @@ export declare const DE_DICT: {
     'result.stopped': string;
     'result.restarted': string;
     'result.error': string;
+    'result.copied': string;
     'own.conversation': string;
     'own.workspace': string;
     'own.other': string;
@@ -62,6 +70,7 @@ export declare const DE_DICT: {
     'detail.parent': string;
     'detail.started': string;
     'detail.evidence': string;
+    'detail.copyCommand': string;
     'err.PERMISSION_DENIED': string;
     'err.TARGET_GONE': string;
     'err.PID_REUSED': string;
@@ -80,6 +89,7 @@ export declare const DE_DICT: {
     'tab.settings': string;
     'settings.title': string;
     'settings.general': string;
+    'settings.advanced': string;
     'settings.refreshInterval': string;
     'settings.refresh.desc': string;
     'settings.refreshOff': string;

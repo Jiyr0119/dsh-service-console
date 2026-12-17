@@ -37,6 +37,8 @@ const PROFILE = process.env.DSH_SC_SMOKE_PROFILE || 'dsh-sc-gui-smoke'
 const HOME_DIR = process.env.DSH_SC_SMOKE_HOME || join(tmpdir(), 'dsh-sc-gui-smoke-home')
 const PROFILE_DIR = join(HOME_DIR, 'profiles', PROFILE)
 const ARTIFACTS = join(REPO, 'test-artifacts', 'gui-smoke')
+// 视觉样例：用一份贴近真机的多归属快照渲染面板（不参与门禁，只为人工/回归看图）
+const VISUAL = join(REPO, 'test-artifacts', 'visual')
 const DSH = process.env.DSH_BIN || 'dsh'
 const CHILD_ENV = { ...process.env, DSH_HOME: HOME_DIR, DSH_SC_DEBUG: '1' }
 const KEEP = process.argv.includes('--keep')
@@ -59,7 +61,10 @@ function assertSafeHome() {
   assert(inTemp, `refusing to delete non-temp home ${HOME_DIR}`)
 }
 
-/** 关掉首屏引导/选择器模态：Esc 优先，残留的遮罩直接点掉（Modal 的遮罩本身即关闭） */
+/**
+ * 关掉首屏引导/选择器模态：Esc 优先，带「继续/Continue」的预览版说明直接确认，
+ * 残留的遮罩再点掉。预览版说明出现得比首屏 Continue 晚，必须在每次交互前再清一遍。
+ */
 async function dismissModals(page) {
   for (let i = 0; i < 6; i += 1) {
     const state = await page.evaluate(() => ({
@@ -67,6 +72,12 @@ async function dismissModals(page) {
       mask: document.querySelectorAll('div[role="presentation"] > div[aria-hidden="true"]').length,
     }))
     if (state.inert === 0 && state.mask === 0) return
+    const proceed = page.getByRole('button', { name: /^(继续|Continue)$/ }).first()
+    if (await proceed.count()) {
+      await proceed.click().catch(() => {})
+      await page.waitForTimeout(300)
+      continue
+    }
     await page.keyboard.press('Escape').catch(() => {})
     await page.waitForTimeout(300)
     const mask = page.locator('div[role="presentation"] > div[aria-hidden="true"]').first()
@@ -241,6 +252,8 @@ async function main() {
           .locator('[data-composer-card] textarea, [data-composer-card] [contenteditable="true"]')
           .first()
         assert((await composer.count()) > 0, 'launcher composer not found')
+        // 晚到的「预览版说明」会让 composer 处于 inert：交互前再清一次
+        await dismissModals(page)
         await composer.click({ timeout: 20_000 })
         await page.keyboard.type('service console smoke', { delay: 10 })
         await page.keyboard.press('Enter')
@@ -310,6 +323,80 @@ async function main() {
       await page.screenshot({ path: join(ARTIFACTS, 'a11y-failed.png') })
       fail('范围分段控件具备 tablist/tabpanel 语义', e.message)
       throw e
+    }
+
+    // 4c) 视觉样例（不参与门禁）：注入五级归属的真实形状快照，截取列表 / 详情 / 确认 / 受保护组
+    try {
+      mkdirSync(VISUAL, { recursive: true })
+      const now = Date.now()
+      const fixtures = [
+        { id: 'svc_vite', status: 'running', ownership: 'conversation-confirmed', confidence: 'confirmed', name: 'vite-dev', pid: 48213, processGroupId: 48200, parentPid: 48200, commandSummary: 'node node_modules/.bin/vite --port 5173', cwd: '/Users/jonathan/workspaceforme/dsh-service-console', startedAt: now - 420_000, listeners: [{ host: '127.0.0.1', port: 5173, protocol: 'tcp', url: 'http://localhost:5173' }], restartable: true, protected: false, ownershipEvidence: ['matched session launch ledger: npm run dev'], fingerprint: 'sha256:aaa' },
+        { id: 'svc_api', status: 'running', ownership: 'workspace-inferred', confidence: 'inferred', name: 'api-server', pid: 4343, processGroupId: 4343, parentPid: 1201, commandSummary: 'node server.js', cwd: '/Users/jonathan/workspaceforme/acme/api', startedAt: now - 3_600_000, listeners: [{ host: '127.0.0.1', port: 3000, protocol: 'tcp', url: 'http://localhost:3000' }], restartable: false, protected: false, ownershipEvidence: ['cwd under workspace: /Users/jonathan/workspaceforme/acme'], fingerprint: 'sha256:bbb' },
+        { id: 'svc_pg', status: 'running', ownership: 'other-local', confidence: 'inferred', name: 'postgres', pid: 37074, processGroupId: 37074, parentPid: 1, commandSummary: 'postgres -D /usr/local/var/postgresql@16', cwd: '/usr/local/var/postgresql@16', startedAt: now - 86_400_000, listeners: [{ host: '127.0.0.1', port: 5432, protocol: 'tcp', url: 'http://localhost:5432' }], restartable: false, protected: false, ownershipEvidence: ['local cwd not in workspace: /usr/local/var/postgresql@16'], fingerprint: 'sha256:ccc' },
+        { id: 'svc_dsh', status: 'running', ownership: 'protected', confidence: 'unknown', name: 'DeepSeek Harness', pid: 49044, processGroupId: 49044, parentPid: 900, commandSummary: '/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/…/dsh web', cwd: '/Users/jonathan/workspaceforme/dsh-service-console', startedAt: now - 7_200_000, listeners: [{ host: '127.0.0.1', port: 3080, protocol: 'tcp', url: null }], restartable: false, protected: true, ownershipEvidence: ['DSH Web console listens on :3080 (stopping it would disconnect this UI)'], fingerprint: 'sha256:ddd' },
+        { id: 'svc_unknown', status: 'running', ownership: 'unknown', confidence: 'unknown', name: 'rapportd', pid: 662, processGroupId: 662, parentPid: 1, commandSummary: '/usr/libexec/rapportd', cwd: null, startedAt: now - 172_800_000, listeners: [{ host: '*', port: 9999, protocol: 'tcp', url: null }], restartable: false, protected: true, ownershipEvidence: ['system binary: /usr/libexec/rapportd'], fingerprint: 'sha256:eee' },
+      ]
+      await page.route('**/dsh-sc/api/services/scan', async (route) => {
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, data: { scannedAt: Date.now(), count: fixtures.length, services: fixtures, partialWarnings: [], ledgerCount: 1 } }),
+        })
+      })
+      await page.locator('[data-dsh-sc="panel"] button[aria-label="重新扫描"]').first().click()
+      // 工作区范围：本次对话 + 工作区 + 折叠的受保护 = 3 行（other-local/unknown 只在「本机」出现）
+      await page.waitForFunction(
+        () => document.querySelectorAll('[data-dsh-sc="row"]').length === 3,
+        null,
+        { timeout: 15_000 },
+      )
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: join(VISUAL, 'panel-fixture.png') })
+      // README 用图：只截右侧栏（含 shell 的 tab 头），不带对话区的模型报错
+      const panelBox = await page.locator('[data-dsh-sc="panel"]').boundingBox()
+      if (panelBox !== null) {
+        const top = Math.max(0, panelBox.y - 46)
+        await page.screenshot({
+          path: join(VISUAL, 'panel-crop.png'),
+          clip: { x: panelBox.x, y: top, width: panelBox.width, height: Math.min(900 - top, panelBox.height + 46) },
+        })
+      }
+
+      // 搜索无匹配：空状态的下一步（清空搜索）
+      const search = page.locator('[data-dsh-sc="panel"] input[type="text"]').first()
+      await search.fill('no-such-service')
+      await page.waitForTimeout(250)
+      await page.screenshot({ path: join(VISUAL, 'panel-empty-filter.png') })
+      await search.fill('')
+      await page.waitForTimeout(250)
+
+      const firstRow = page.locator('[data-dsh-sc="row"]').first()
+      await firstRow.locator('button[aria-expanded]').last().click()
+      await page.waitForTimeout(250)
+      await page.screenshot({ path: join(VISUAL, 'panel-detail.png') })
+
+      await firstRow.getByRole('button', { name: /停止/ }).click()
+      await page.waitForTimeout(250)
+      await page.screenshot({ path: join(VISUAL, 'panel-confirm.png') })
+      await firstRow.getByRole('button', { name: '取消', exact: true }).click()
+
+      // 本机范围：五级归属全量展示，受保护分组可展开
+      await page.locator('[data-dsh-sc="panel"] [role="tab"]', { hasText: '本机' }).first().click()
+      await page.waitForTimeout(600)
+      await page.screenshot({ path: join(VISUAL, 'panel-machine.png') })
+      const machineRows = await page.locator('[data-dsh-sc="row"]').count()
+      console.log('  \u25cb 本机范围行数=' + String(machineRows))
+
+      const protectedHead = page.locator('[data-dsh-sc-group="protected"] > button').first()
+      await protectedHead.click()
+      await page.waitForTimeout(250)
+      await page.screenshot({ path: join(VISUAL, 'panel-protected.png') })
+      await protectedHead.click()
+      console.log('  \u25cb 视觉样例已更新：test-artifacts/visual/*.png')
+    } catch (e) {
+      console.log('  \u25cb 视觉样例跳过：' + e.message.split('\n')[0])
+      await page.screenshot({ path: join(VISUAL, 'panel-fixture-failed.png') }).catch(() => {})
+    } finally {
+      await page.unroute('**/dsh-sc/api/services/scan').catch(() => {})
     }
 
     // 5) 标签标题芯片：必须由 title seat（ServiceConsoleTitle）渲染出 data-dsh-sc-title。

@@ -33,11 +33,11 @@ description:
 
 ```json
 "https://github.com/Jiyr0119/dsh-service-console": [
-  "https://raw.githubusercontent.com/Jiyr0119/dsh-service-console/main/assets/service-console-0.11.0.png"
+  "https://raw.githubusercontent.com/Jiyr0119/dsh-service-console/main/assets/service-console-0.15.0.png"
 ]
 ```
 
-仓库里已有 0.11.0 的真实界面截图（右侧栏标签 + 归属徽标 + 受保护胶囊），可直接引用；需要多图时再补「详情证据」「确认行」两张。
+仓库里已有 0.15.0 的真实界面截图（按归属分组 + 可点击端口胶囊 + 受保护折叠组），可直接引用；需要多图时再补「详情证据」「确认行」两张。
 
 ## 4. 执行步骤（T3-4 仓库就绪后）
 

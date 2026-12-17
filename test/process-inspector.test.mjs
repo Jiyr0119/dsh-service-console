@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { parseLstart, parseListenRows, parsePsRows, parseAddress, runCommand } = await import('../lib/host/process-inspector.js')
+const { parseLstart, parseListenRows, parsePsRows, parseAddress, runCommand, displayNameOf } = await import('../lib/host/process-inspector.js')
 const { redact } = await import('../lib/host/redaction.js')
 const { classifyOwnership } = await import('../lib/host/ownership.js')
 
@@ -40,6 +40,25 @@ test('parseAddress 解析 host:port 与 IPv6', () => {
   assert.deepEqual(parseAddress('127.0.0.1:8931'), { host: '127.0.0.1', port: 8931 })
   assert.deepEqual(parseAddress('*:8080'), { host: '*', port: 8080 })
   assert.deepEqual(parseAddress('[::1]:7000'), { host: '::1', port: 7000 })
+})
+
+test('displayNameOf：可执行路径压成可读进程名（App / basename / Windows）', () => {
+  assert.equal(
+    displayNameOf('/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter'),
+    'ControlCenter',
+  )
+  assert.equal(
+    displayNameOf('/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/../MacOS/DeepSeek Harness --expose'),
+    'DeepSeek Harness',
+    '.app 包内进程取 App 名',
+  )
+  assert.equal(displayNameOf('/usr/libexec/rapportd'), 'rapportd')
+  assert.equal(displayNameOf('/usr/local/Cellar/postgresql@16/16.5/bin/postgres -D /usr/local/var'), 'postgres')
+  assert.equal(displayNameOf('node server.js --port 3000'), 'node')
+  assert.equal(displayNameOf('node (deleted)'), 'node')
+  assert.equal(displayNameOf('"C:\\Program Files\\app\\server.exe" --port 80'), 'server.exe')
+  assert.equal(displayNameOf(''), null)
+  assert.equal(displayNameOf(null), null)
 })
 
 test('redact 脱敏 token/密码/连接串', () => {

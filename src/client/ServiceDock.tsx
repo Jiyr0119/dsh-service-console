@@ -15,7 +15,7 @@
  * 受保护只读；重启要求 `restartable`；二次确认；在途去重；错误码走词典。
  */
 import * as React from 'react'
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import styles from './service-console.module.css'
 import { api, type Envelope } from './api'
 import type { ConsoleT } from './ServiceConsole'
@@ -174,8 +174,8 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
         >
           <span className={styles.dockLead} aria-hidden="true"><DockGlyph /></span>
           <span className={styles.dockTitle}>{t('dock.title')}</span>
+          <span className={styles.dockCount} aria-hidden="true">{summary.count}</span>
           <span className={styles.dockSummary}>
-            {t('dock.summary', { n: summary.count })}
             {summary.ports === '' ? null : <span className={styles.dockPorts}>{summary.ports}</span>}
           </span>
           <Chevron open={expanded} />
@@ -200,10 +200,21 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
               <li key={row.id} className={styles.dockRow} data-dsh-sc="dock-row" data-dsh-sc-id={row.id}>
                 <StateDot state={row.protected ? 'idle' : 'done'} size={7} />
                 <span className={styles.dockName} title={row.name}>{row.name}</span>
-                <span className={styles.dockMeta}>
-                  {row.ports === '' ? '' : ':' + row.ports.split(',')[0]?.trim()}
-                  {row.pid > 0 ? ' · pid ' + row.pid : ''}
-                </span>
+                {row.url === null ? null : (
+                  <Tooltip label={t('action.open') + ' ' + row.name}>
+                    <a
+                      className={styles.port}
+                      href={row.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      aria-label={t('action.open') + ' ' + row.name}
+                      title={row.url}
+                    >
+                      {row.ports.split(',')[0]?.trim()}<span className={styles.portArrow} aria-hidden="true">↗</span>
+                    </a>
+                  </Tooltip>
+                )}
+                {row.pid > 0 ? <span className={styles.dockMeta}>pid {row.pid}</span> : null}
                 <span className={styles.dockSpacer} />
                 {isConfirming ? (
                   <span className={styles.dockConfirm} role="group" aria-label={t('dock.confirmGroup')}>
@@ -229,18 +240,6 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
                   </span>
                 ) : (
                   <span className={styles.dockActions}>
-                    {row.url === null ? null : (
-                      <a
-                        className={styles.dockAct}
-                        href={row.url}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        aria-label={t('action.open') + ' ' + row.name}
-                        title={row.url}
-                      >
-                        {t('action.open')}
-                      </a>
-                    )}
                     {row.protected ? (
                       <span className={styles.dockMeta}>{t('own.protected')}</span>
                     ) : (

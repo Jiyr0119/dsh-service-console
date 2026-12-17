@@ -13,6 +13,7 @@ export const PT_DICT = {
 
   'status.scanning': 'Escaneando…',
   'status.done': '{n} serviços',
+  'status.scannedAt': 'Verificado às {time}',
   'status.lastScan': 'Última varredura',
   'status.error': 'A varredura falhou',
   'status.loading': 'Carregando…',
@@ -20,6 +21,10 @@ export const PT_DICT = {
   'status.rpcError': 'A API local não respondeu',
 
   'svc.noSvc': 'nenhum serviço encontrado',
+  'empty.hint': 'Inicie um serviço local e ele aparecerá aqui',
+  'empty.filter': 'Nenhum serviço correspondente',
+  'empty.scope': 'Nenhum serviço neste escopo. Mude de escopo para ver mais',
+  'empty.clear': 'Limpar pesquisa',
   'card.summary': '{count}/{total} serviços',
   'card.more': 'mais {n}…',
   'card.confirm': '{action} {name}?',
@@ -41,6 +46,8 @@ export const PT_DICT = {
   'svc.cwd': 'Diretório de trabalho',
 
   'action.stop': 'Parar',
+  'action.refresh': 'Verificar novamente',
+  'action.retry': 'Tentar novamente',
   'action.restart': 'Reiniciar',
   'action.detail': 'Detalhes',
   'action.open': 'Abrir',
@@ -55,6 +62,7 @@ export const PT_DICT = {
   'result.stopped': 'Parado',
   'result.restarted': 'Reiniciado',
   'result.error': 'A ação falhou',
+  'result.copied': 'Copiado',
 
   'own.conversation': 'Este chat',
   'own.workspace': 'Área de trabalho',
@@ -69,12 +77,13 @@ export const PT_DICT = {
   'scope.machineWarn': 'O escopo da máquina pode afetar serviços de outros projetos',
 
   'detail.title': 'Detalhes',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': 'Registro do serviço',
+  'detail.serviceId': 'ID do serviço',
+  'detail.process': 'Processo',
+  'detail.parent': 'Processo pai',
+  'detail.started': 'Iniciado',
   'detail.evidence': 'Evidências de atribuição',
+  'detail.copyCommand': 'Copiar comando',
 
   'err.PERMISSION_DENIED': 'Sem permissão para este serviço',
   'err.TARGET_GONE': 'O serviço já terminou',
@@ -96,6 +105,7 @@ export const PT_DICT = {
 
   'settings.title': 'Configurações do painel',
   'settings.general': 'Geral',
+  'settings.advanced': 'Avançado',
   'settings.refreshInterval': 'Intervalo de atualização',
   'settings.refresh.desc': 'Refazer a varredura enquanto o painel estiver aberto',
   'settings.refreshOff': 'Desligado',

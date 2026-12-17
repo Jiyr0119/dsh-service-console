@@ -13,6 +13,7 @@ export const DE_DICT = {
 
   'status.scanning': 'Wird gescannt…',
   'status.done': '{n} Dienste',
+  'status.scannedAt': 'Gescannt {time}',
   'status.lastScan': 'Letzter Scan',
   'status.error': 'Scan fehlgeschlagen',
   'status.loading': 'Lädt…',
@@ -20,6 +21,10 @@ export const DE_DICT = {
   'status.rpcError': 'Lokale API antwortet nicht',
 
   'svc.noSvc': 'keine Dienste gefunden',
+  'empty.hint': 'Starte einen lokalen Dienst, er erscheint dann hier',
+  'empty.filter': 'Keine passenden Dienste',
+  'empty.scope': 'Keine Dienste in diesem Bereich. Wechsle den Bereich für mehr',
+  'empty.clear': 'Suche löschen',
   'card.summary': '{count}/{total} Dienste',
   'card.more': '{n} weitere…',
   'card.confirm': '{action} für {name} ausführen?',
@@ -41,6 +46,8 @@ export const DE_DICT = {
   'svc.cwd': 'Arbeitsverzeichnis',
 
   'action.stop': 'Stoppen',
+  'action.refresh': 'Erneut scannen',
+  'action.retry': 'Erneut versuchen',
   'action.restart': 'Neustart',
   'action.detail': 'Details',
   'action.open': 'Öffnen',
@@ -55,6 +62,7 @@ export const DE_DICT = {
   'result.stopped': 'Gestoppt',
   'result.restarted': 'Neu gestartet',
   'result.error': 'Aktion fehlgeschlagen',
+  'result.copied': 'Kopiert',
 
   'own.conversation': 'Dieser Chat',
   'own.workspace': 'Arbeitsbereich',
@@ -69,12 +77,13 @@ export const DE_DICT = {
   'scope.machineWarn': 'Der Maschinenbereich kann Dienste anderer Projekte betreffen',
 
   'detail.title': 'Details',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': 'Diensteintrag',
+  'detail.serviceId': 'Dienst-ID',
+  'detail.process': 'Prozess',
+  'detail.parent': 'Elternprozess',
+  'detail.started': 'Gestartet',
   'detail.evidence': 'Zuordnungsnachweise',
+  'detail.copyCommand': 'Befehl kopieren',
 
   'err.PERMISSION_DENIED': 'Keine Berechtigung für diesen Dienst',
   'err.TARGET_GONE': 'Der Dienst ist bereits beendet',
@@ -96,6 +105,7 @@ export const DE_DICT = {
 
   'settings.title': 'Panel-Einstellungen',
   'settings.general': 'Allgemein',
+  'settings.advanced': 'Erweitert',
   'settings.refreshInterval': 'Automatisches Aktualisieren',
   'settings.refresh.desc': 'Erneut scannen, solange das Panel offen ist',
   'settings.refreshOff': 'Aus',

@@ -72,6 +72,11 @@ test('普通 dev 服务与临时目录 cwd 不受保护', () => {
     false,
     '/opt/homebrew 工具链不误伤',
   )
+  assert.equal(
+    classifyProtection({ pid: 23, name: 'postgres', command: '/usr/local/bin/postgres -D /usr/local/var/postgres', cwd: '/usr/local/var/postgres', listeners: [{ port: 5432, user: 'jonathan' }] }).protected,
+    false,
+    '/usr/local（Homebrew）下的 cwd 不是系统目录',
+  )
 })
 
 // ---------- buildSnapshot 集成 ----------

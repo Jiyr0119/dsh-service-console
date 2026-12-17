@@ -30,7 +30,7 @@ vim ~/.dsh/profiles/dev/package.json
   "name": "dsh-profile-dev",
   "private": true,
   "dependencies": {
-    "@jiyr0119/dsh-service-console": "^0.14.0",
+    "@jiyr0119/dsh-service-console": "^0.15.0",
     "dshmarket": "^1.15.0"
   },
   "dsh": {

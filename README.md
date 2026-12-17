@@ -19,14 +19,15 @@ Single-purpose plugin for the DeepSeek Harness web UI. When the model (or you) s
 
 ## Features
 
-- **Discovery** — scans listening TCP ports and correlates PID, PPID, command, working directory, process group and start time (macOS/Linux).
-- **Ownership & risk** — five-level attribution: `This chat` (matched against the session launch ledger and narrowed to the calling session), `Workspace`, `Other local`, `Unknown`, `Protected`.
+- **Discovery** — scans listening TCP ports and correlates PID, PPID, command, working directory, process group and start time (macOS/Linux). Service names are derived from the executable or App bundle (`postgres`, `rapportd`, `DeepSeek Harness`), never a raw path.
+- **Ownership & risk** — five-level attribution: `This chat` (matched against the session launch ledger and narrowed to the calling session), `Workspace`, `Other local`, `Unknown`, `Protected`. The panel groups services by these levels; `Protected` is collected into one collapsed group so system processes never bury your dev servers.
+- **Port board** — each listening port is a compact chip; click it to open `localhost:<port>`. Rows stay dense: readable name, port chips, PID and working directory on two lines.
 - **Control** — graceful stop to the process group, restart with a safe saved launch command. Every action is confirmed twice and re-validated against the current snapshot.
 - **Safeguards** — PID-reuse / fingerprint checks before any signal; unknown and protected services are read-only; force-kill is off by default; no implicit auto-cleanup; command output is redacted.
-- **All local services** — every listening service on this machine is visible; ownership is shown as a safety signal rather than a hidden category filter.
-- **Search, config, i18n** — keyword filtering, graceful timeout / force-kill settings, auto-refresh interval, and labels in all **8 DSH languages** (`zh en ja es fr de ru pt`) following the active locale through the platform `t` seat.
+- **All local services** — every listening service is still reachable: `Other local` and `Unknown` appear in the `This machine` scope, and `Protected` stays in its own collapsed group instead of flooding the workspace view.
+- **Search, config, i18n** — search matches name, port, PID, command and path; empty and scan-failure states offer a next step (rescan, clear search, switch scope). Graceful timeout / force-kill settings, auto-refresh interval, and labels in all **8 DSH languages** (`zh en ja es fr de ru pt`) follow the active locale through the platform `t` seat.
 - **Scanning** — opening the console fetches a snapshot; the refresh button rescans on demand, and an optional interval (off / 2 / 5 / 10 / 30 s) keeps the list live while the panel is open.
-- **DSH-native inspector** — an expanded service record card presents process identity, ports, command, working directory and ownership evidence in the Web UI's token-based visual language.
+- **DSH-native inspector** — expanding a row shows command, working directory, PID/PGID/PPID, start time, service ID and the full ownership evidence trail. The launch command can be copied in one click.
 - **Chat card + model tool** — a read-only `service_list` model tool with a bounded presentation payload, plus a settings page with its own navigation icon.
 - **Remote-safe** — stop / restart / config writes refuse non-loopback callers, so exposing the Web UI on a network interface never exposes a process killer.
 
@@ -55,11 +56,13 @@ Requires DSH `^0.3.0-rc.1` (declared as `engines.dsh`; the `0.3.0` line, includi
 
 ## UI preview
 
-![Service Console 0.11.0 — right-Sidebar tab with ownership badges and the protected-process guard](./assets/service-console-0.11.0.png)
+![Service Console 0.15.0 — grouped port board with click-to-open port chips](./assets/service-console-0.15.0.png)
 
-The preview shows the console as a right-Sidebar tab: the scope filter, search, and one collapsed row per service with its ownership badge and the protected-process capsule. Expand a row for the full inspector (process id, parent, start time, evidence).
+The console is a right-Sidebar tab. Services are grouped by ownership (`This chat` / `Workspace` / `Other local` / `Unknown` / `Protected`) and rendered as dense rows: readable name, click-to-open port chips, PID and working directory. Protected processes are collapsed into a single group.
 
-**[→ Interactive Demo](./demo/index.html)** — try the Service Console UI in your browser (no installation required).
+![Expanded inspector — command, working directory, process identity, start time and ownership evidence](./assets/service-console-0.15.0-detail.png)
+
+Expand any row for the inspector: command (copy in one click), working directory, PID/PGID/PPID, start time, service ID and ownership evidence.
 
 ## Permissions & safety
 

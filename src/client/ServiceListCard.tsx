@@ -154,7 +154,7 @@ export function ServiceListCard(props: ServiceListCardProps): React.ReactElement
         collapsedContent={ports === '' ? null : <span className={css.summary}>{ports}</span>}
         headerAccessory={(
           <span className={css.accessory}>
-            {protectedCount > 0 ? <Tag tone="danger">{t('own.protected')}</Tag> : null}
+            {protectedCount > 0 ? <Tag tone="outline">{t('own.protected')} {protectedCount}</Tag> : null}
             <button type="button" className={css.openConsole}
               onClick={() => { window.dispatchEvent(new Event('dsh-service-console:open')) }}>
               {t('entry.tip')}

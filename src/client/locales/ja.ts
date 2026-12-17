@@ -17,6 +17,7 @@ export const JA_DICT = {
 
   'status.scanning': 'スキャン中…',
   'status.done': '{n} 件のサービス',
+  'status.scannedAt': '{time} にスキャン',
   'status.lastScan': '最終スキャン',
   'status.error': 'スキャンに失敗しました',
   'status.loading': '読み込み中…',
@@ -24,6 +25,10 @@ export const JA_DICT = {
   'status.rpcError': 'ローカル API が応答しません',
 
   'svc.noSvc': 'サービスが見つかりません',
+  'empty.hint': 'ローカルサービスを起動すると、ここに自動で表示されます',
+  'empty.filter': '一致するサービスはありません',
+  'empty.scope': 'この範囲にサービスはありません。範囲を切り替えてください',
+  'empty.clear': '検索をクリア',
   'card.summary': '{count}/{total} 件のサービス',
   'card.more': 'ほか {n} 件…',
   'card.confirm': '{name} に対して{action}を実行しますか？',
@@ -51,6 +56,8 @@ export const JA_DICT = {
   'action.confirm': '確認',
   'action.cancel': 'キャンセル',
   'action.pending': '処理中…',
+  'action.refresh': '再スキャン',
+  'action.retry': '再試行',
 
   'confirm.stop': '停止しますか？',
   'confirm.restart': '再起動しますか？',
@@ -59,6 +66,7 @@ export const JA_DICT = {
   'result.stopped': '停止しました',
   'result.restarted': '再起動しました',
   'result.error': '操作に失敗しました',
+  'result.copied': 'コピーしました',
 
   'own.conversation': 'このチャット',
   'own.workspace': 'ワークスペース',
@@ -73,12 +81,13 @@ export const JA_DICT = {
   'scope.machineWarn': 'マシン範囲では他のプロジェクトのサービスに影響する可能性があります',
 
   'detail.title': '詳細',
-  'detail.serviceRecord': 'SERVICE RECORD',
-  'detail.serviceId': 'SERVICE ID',
-  'detail.process': 'PROCESS',
-  'detail.parent': 'PARENT',
-  'detail.started': 'STARTED',
+  'detail.serviceRecord': 'サービス記録',
+  'detail.serviceId': 'サービス ID',
+  'detail.process': 'プロセス',
+  'detail.parent': '親プロセス',
+  'detail.started': '開始',
   'detail.evidence': '帰属の根拠',
+  'detail.copyCommand': 'コマンドをコピー',
 
   'err.PERMISSION_DENIED': 'このサービスを読み取る権限がありません',
   'err.TARGET_GONE': 'サービスは既に終了しています',
@@ -100,6 +109,7 @@ export const JA_DICT = {
 
   'settings.title': 'パネル設定',
   'settings.general': '一般',
+  'settings.advanced': '詳細設定',
   'settings.refreshInterval': '自動更新の間隔',
   'settings.refresh.desc': 'パネルを開いている間、定期的に再スキャンします',
   'settings.refreshOff': 'オフ',

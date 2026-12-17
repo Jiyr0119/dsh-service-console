@@ -25,10 +25,11 @@ const OWNERSHIP_LEVELS: readonly Ownership[] = [
 /** 归属 → 主题色（两处 UI 共用，避免各写一份） */
 export const OWNERSHIP_COLOR: Record<Ownership, string> = {
   'conversation-confirmed': 'var(--dsw-alias-state-success-primary, #4ade80)',
-  'workspace-inferred': 'var(--dsw-alias-state-warn-primary, #fbbf24)',
-  'other-local': 'var(--dsw-alias-label-secondary, #94a3b8)',
-  unknown: 'var(--dsw-alias-state-error-primary, #f87171)',
-  protected: 'var(--dsw-alias-state-error-primary, #f87171)',
+  'workspace-inferred': 'var(--dsw-alias-state-business-primary, #4176e6)',
+  'other-local': 'var(--dsw-alias-label-tertiary, #94a3b8)',
+  unknown: 'var(--dsw-alias-state-warn-primary, #e7b85d)',
+  // 受保护不是错误：用中性灰表达「只读」，避免整屏红色告警
+  protected: 'var(--dsw-alias-label-tertiary, #94a3b8)',
 }
 
 /**
