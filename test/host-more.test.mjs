@@ -7,7 +7,13 @@ const { validateConfigPatch } = await import('../lib/host/config.js')
 const { SessionLedger, DEV_COMMAND_RE } = await import('../lib/host/ledger.js')
 const { stopService, restartService } = await import('../lib/host/lifecycle.js')
 const { buildSnapshot } = await import('../lib/host/service-registry.js')
+const { parseLstart } = await import('../lib/host/process-inspector.js')
+const { commandDigest } = await import('../lib/host/ownership.js')
 import { scanRunner } from './scan-fixtures.mjs'
+
+const HOST_UID = typeof process.getuid === 'function' ? process.getuid() : 501
+const LSTART = 'Mon Aug 17 19:32:16 2026'
+const STARTED = parseLstart(LSTART)
 
 // ---------- config ----------
 test('validateConfigPatch 合法/非法更新', () => {
@@ -78,14 +84,47 @@ test('台账命中后归属为 conversation-confirmed 且 restartable=true', asy
     { pid, command: 'node server.js', ppid: 1, pgid: pid, cwd, startedAt: new Date(), listeners: [{ host: '127.0.0.1', port: 3000 }] },
   ])
   const ledger = new SessionLedger()
-  ledger.observe(rc5ToolExecution('npm run dev', cwd))
-  const snap = await buildSnapshot(ledger.list, [], runner)
+  // M3：运行中命令必须与台账命令一致，且带当前会话上下文才可重启
+  ledger.observe(rc5ToolExecution('node server.js', cwd))
+  const snap = await buildSnapshot(ledger.list, [], runner, {}, { sessionId: 'sess_1' })
   assert.equal(snap.services.length, 1)
   assert.equal(snap.services[0].ownership, 'conversation-confirmed')
   assert.equal(snap.services[0].restartable, true)
 })
 
 // ---------- lifecycle（fake deps） ----------
+/** M2 复核命令用的假 ps/lsof 输出（目标 + 组内成员） */
+function identityLine(p, base) {
+  return `${p.pid} ${p.ppid ?? 1} ${p.pgid ?? p.pid} ${p.uid ?? base.uid ?? HOST_UID} ${p.user ?? 'me'} ${p.lstart ?? base.lstart ?? LSTART} ${p.command ?? base.command ?? 'node server.js'}`
+}
+function verifyRunner(base, extra = {}) {
+  const members = [base, ...(extra.members ?? [])]
+  const runner = (command) => {
+    if (command.startsWith('kill ')) {
+      if (Array.isArray(extra.killed)) extra.killed.push(command)
+      return { stdout: '', stderr: '', code: 0 }
+    }
+    if (command.startsWith('ps -ww -o pid=,ppid=,pgid=,uid=,user=,lstart=,command= -p ')) {
+      const pid = parseInt(command.split(' -p ')[1], 10)
+      const hit = members.find((m) => m.pid === pid)
+      if (hit === undefined) return { stdout: '', stderr: '', code: 1 }
+      return { stdout: identityLine(hit, base) + '\n', stderr: '', code: 0 }
+    }
+    if (command.startsWith('ps -ww -ax -o ')) {
+      return { stdout: members.map((m) => identityLine(m, base)).join('\n') + '\n', stderr: '', code: 0 }
+    }
+    if (command.startsWith('lsof -a -p ')) {
+      return {
+        stdout: members.map((m) => `p${m.pid}\nfcwd\nn${m.cwd ?? base.cwd ?? '/ws/app'}\n`).join(''),
+        stderr: '',
+        code: 0,
+      }
+    }
+    return { stdout: '', stderr: '', code: 0 }
+  }
+  return runner
+}
+
 function makeDeps(overrides = {}) {
   const calls = { killed: [], restarted: [], logged: [] }
   const deps = {
@@ -94,10 +133,21 @@ function makeDeps(overrides = {}) {
     buildSnapshot: async () => ({ services: [] }),
     ledgerList: () => [],
     logAction: (id, action, result, code) => calls.logged.push({ id, action, result, code }),
-    commandRunner: async (command) => { calls.killed.push(command); return { stdout: '', stderr: '', code: 0 } },
+    commandRunner: async (command) => { if (command.startsWith('kill ')) calls.killed.push(command); return { stdout: '', stderr: '', code: 0 } },
     ...overrides,
   }
   return { deps, calls }
+}
+
+/** M2 可复核的服务形状（带 uid / startedAt / commandDigest） */
+function verifiable(extra = {}) {
+  return {
+    id: 'svc_a', ownership: 'conversation-confirmed', protected: false,
+    pid: 1234, processGroupId: 1234, uid: HOST_UID, startedAt: STARTED,
+    commandSummary: 'node server.js', commandDigest: commandDigest('node server.js'),
+    cwd: '/ws/app', restartable: false,
+    ...extra,
+  }
 }
 
 test('stopService TARGET_GONE：目标不存在时不发信号', async () => {
@@ -110,36 +160,45 @@ test('stopService TARGET_GONE：目标不存在时不发信号', async () => {
 
 test('stopService unknown 归属：现在允许停止（仅 protected 只读）', async () => {
   let phase = 0
-  const { deps, calls } = makeDeps({
+  const killed = []
+  const svc = verifiable({ id: 'svc_x', ownership: 'unknown', pid: 1234, processGroupId: null })
+  const { deps } = makeDeps({
     buildSnapshot: async () => {
       phase += 1
-      return { services: phase <= 1 ? [{ id: 'svc_x', ownership: 'unknown', protected: false, pid: 1, processGroupId: null }] : [] }
+      return { services: phase <= 1 ? [svc] : [] }
     },
+    commandRunner: verifyRunner({ pid: 1234 }, { killed }),
   })
   const res = await stopService(deps, 'svc_x', 'graceful')
   assert.equal(res.ok, true)
   assert.equal(res.data.result, 'stopped')
-  assert.ok(calls.killed[0].includes('1'), '应发送 kill 信号')
+  assert.equal(killed[0], 'kill -TERM 1234', '单进程目标只 kill pid，应发送 kill 信号')
 })
 
 test('stopService 成功：发 SIGTERM 后服务消失返回 stopped', async () => {
   let phase = 0
-  const { deps, calls } = makeDeps({
+  const killed = []
+  const svc = verifiable()
+  const { deps } = makeDeps({
     buildSnapshot: async () => {
       phase += 1
-      return { services: phase <= 1 ? [{ id: 'svc_a', ownership: 'conversation-confirmed', protected: false, pid: 1234, processGroupId: 1234 }] : [] }
+      return { services: phase <= 1 ? [svc] : [] }
     },
+    commandRunner: verifyRunner({ pid: 1234 }, { killed }),
   })
   const res = await stopService(deps, 'svc_a', 'graceful')
   assert.equal(res.ok, true)
   assert.equal(res.data.result, 'stopped')
-  assert.ok(calls.killed[0].includes('-1234'), '应终止进程组: ' + calls.killed[0])
+  assert.equal(killed[0], 'kill -TERM -1234', '应终止进程组: ' + killed[0])
 })
 
 test('stopService GRACEFUL_TIMEOUT：超时且 forceKill 关闭', async () => {
+  const svc = verifiable({ id: 'svc_b', ownership: 'workspace-inferred', pid: 5, processGroupId: 5 })
   const { deps, calls } = makeDeps({
     timer: { timeout: async () => undefined },
-    buildSnapshot: async () => ({ services: [{ id: 'svc_b', ownership: 'workspace-inferred', protected: false, pid: 5, processGroupId: 5 }] }),
+    config: { refreshInterval: 5000, defaultScope: 'workspace', gracefulTimeout: 30, showUnknown: true, forceKill: false, autoCleanup: false },
+    buildSnapshot: async () => ({ services: [svc] }),
+    commandRunner: verifyRunner({ pid: 5 }),
   })
   const res = await stopService(deps, 'svc_b', 'graceful')
   assert.equal(res.ok, false)
@@ -157,9 +216,11 @@ test('restartService RESTART_UNSAFE：无启动描述拒绝', async () => {
 })
 
 // ---------- service-registry（fake shell） ----------
+// 固定 startedAt：fingerprint 含 lstart；若两次 buildSnapshot 落在不同秒边界会偶发不等（既有 flake 修复）
+const FIXED_STARTED_AT = new Date(2026, 7, 17, 19, 32, 16)
 const fakeRunner = () => scanRunner([
-  { pid: 1111, command: 'node server.js', ppid: 999, pgid: 999, cwd: '/ws/app', listeners: [{ host: '127.0.0.1', port: 9001 }, { host: '127.0.0.1', port: 9002 }] },
-  { pid: 2222, command: 'python3 -m http.server 9003', ppid: 999, pgid: 999, cwd: '/ws/app', listeners: [{ host: '*', port: 9003 }] },
+  { pid: 1111, command: 'node server.js', ppid: 999, pgid: 999, cwd: '/ws/app', startedAt: FIXED_STARTED_AT, listeners: [{ host: '127.0.0.1', port: 9001 }, { host: '127.0.0.1', port: 9002 }] },
+  { pid: 2222, command: 'python3 -m http.server 9003', ppid: 999, pgid: 999, cwd: '/ws/app', startedAt: FIXED_STARTED_AT, listeners: [{ host: '*', port: 9003 }] },
 ])
 
 test('buildSnapshot 多端口聚合 + fingerprint 稳定', async () => {

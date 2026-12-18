@@ -20,12 +20,15 @@ export interface SnapshotCacheOptions {
     staleWhileErrorMs?: number;
     /** 注入时钟（单测用） */
     now?: () => number;
+    /** 缓存键上限（L8：键来自服务端会话/固定 machine；仍加 LRU 防未来键增长） */
+    maxEntries?: number;
 }
 export declare class SnapshotCache<T> {
     private readonly entries;
     private readonly inflight;
     private readonly ttlMs;
     private readonly staleWhileErrorMs;
+    private readonly maxEntries;
     private readonly now;
     constructor(options?: SnapshotCacheOptions);
     /**

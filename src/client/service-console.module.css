@@ -13,6 +13,10 @@
   overflow: hidden;
   color: var(--dsw-alias-label-primary, #e8e8e8);
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* 链接/悬停蓝：business-primary 浅色 #4176e6 白底仅 4.23:1（11px 不过 AA）；
+     混入 label-primary 后浅色变深、深色变亮，两套主题都 ≥6:1。 */
+  --dsh-sc-link: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 70%, var(--dsw-alias-label-primary, #e8e8e8));
+  --dsh-sc-warn-icon: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #e7b85d) 60%, var(--dsw-alias-label-primary, #1f2328));
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(128,128,128,.4));
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(128,128,128,.6));
 }
@@ -105,7 +109,7 @@
   color: var(--dsw-alias-label-primary, #1f2328);
   font-size: 11px;
 }
-.noticeIcon { flex: none; display: inline-flex; color: var(--dsw-alias-state-warn-primary, #e7b85d); }
+.noticeIcon { flex: none; display: inline-flex; color: var(--dsh-sc-warn-icon, #977c48); }
 
 /* 列表滚动区 */
 .scroll {
@@ -191,7 +195,7 @@
 .svcBlocked {
   flex: none; display: inline-flex; align-items: center;
   height: 18px; padding: 0 6px; border-radius: 5px;
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #e7b85d) 16%, transparent);
+  background: var(--dsw-alias-state-warn-tertiary, color-mix(in srgb, var(--dsw-alias-state-warn-primary, #e7b85d) 16%, transparent));
   color: var(--dsw-alias-label-primary, #1f2328);
   font-size: 11px; font-weight: 500; white-space: nowrap;
 }
@@ -215,11 +219,11 @@
 }
 .port { cursor: pointer; transition: color .1s ease, border-color .1s ease, background .1s ease; }
 .port:hover {
-  color: var(--dsw-alias-state-business-primary, #4176e6);
+  color: var(--dsh-sc-link, #375dad);
   border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 55%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 8%, transparent);
+  background: var(--dsw-alias-state-business-tertiary, color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 8%, transparent));
 }
-.portArrow { font-size: 9px; opacity: .55; }
+.portArrow { font-size: 9px; }
 
 /* 行尾动作：默认压低，悬停/聚焦时显形（触屏常显） */
 .svcActions {
@@ -264,8 +268,17 @@
   border-radius: 8px;
   background: var(--dsw-alias-state-warn-tertiary, color-mix(in srgb, var(--dsw-alias-state-warn-primary, #e7b85d) 14%, transparent));
 }
-.confirmIcon { flex: none; display: inline-flex; color: var(--dsw-alias-state-warn-primary, #e7b85d); }
-.confirmTxt { flex: 1 1 160px; min-width: 0; font-size: 12px; color: var(--dsw-alias-label-primary, #1f2328); }
+.confirmIcon { flex: none; display: inline-flex; color: var(--dsh-sc-warn-icon, #977c48); }
+.confirmBody { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.confirmTxt { min-width: 0; font-size: 12px; color: var(--dsw-alias-label-primary, #1f2328); overflow-wrap: anywhere; }
+/* M3：确认框展示完整（已脱敏）命令，等宽换行，不截断 */
+.confirmCmd {
+  min-width: 0;
+  font: 500 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--dsw-alias-label-primary, #1f2328);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .confirmActions { display: inline-flex; gap: 5px; flex: none; margin-left: auto; }
 .confirmActions button[aria-disabled="true"] { opacity: .6; cursor: default; }
 
@@ -275,8 +288,18 @@
   margin-top: 7px; padding-left: 14px;
   font-size: 11px; color: var(--dsw-alias-label-secondary, #b0b3ba);
 }
-.resultMark { flex: none; font-size: 10px; color: var(--dsw-alias-state-error-primary, #e5484d); }
-.result[data-ok] .resultMark { color: var(--dsw-alias-state-success-primary, #55d187); }
+/* 成功字形不再直接用浅色 success-primary 当 10px 文字（浅色 2.28:1）：
+   改为「状态色 tint 底 + label-primary 字形」的小圆徽标，浅/深主题都 ≥4.5:1。 */
+.resultMark {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%;
+  font-size: 9px; font-weight: 700; line-height: 1;
+  color: var(--dsw-alias-label-primary, #1f2328);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #e5484d) 18%, transparent);
+}
+.result[data-ok] .resultMark {
+  background: var(--dsw-alias-state-success-tertiary, color-mix(in srgb, var(--dsw-alias-state-success-primary, #2f9e44) 18%, transparent));
+}
 
 /* =====================================================================
    详情检查器

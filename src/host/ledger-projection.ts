@@ -20,6 +20,8 @@ import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { DEV_COMMAND_RE } from './ledger'
 import type { LedgerEntry } from './types'
+import { REDACTED_FALLBACK, redact as defaultRedact } from './redaction'
+import { parseSafeArgv } from './argv'
 
 /** 每个会话保留的台账条数上限（旧条目先丢） */
 export const MAX_LEDGER_ENTRIES = 200
@@ -33,9 +35,12 @@ export interface PendingLaunch {
   /** tool/call 的 callId，或 PTC 的 subCallId */
   id: string
   at: number
+  /** 已脱敏命令（M4：投影状态随会话日志持久化，绝不落原始凭据） */
   command: string
   cwd: string | null
   redacted: string
+  /** M3：安全 argv（仅无 shell 语法且无凭据的命令；否则 null） */
+  argv: string[] | null
 }
 
 /** 台账状态（纯 JSON，projection 的持久化前提） */
@@ -54,6 +59,8 @@ const entrySchema = z.object({
   cwd: z.string().nullable(),
   sessionKey: z.string().nullable(),
   redacted: z.string(),
+  // 旧 checkpoint 没有 argv → null（重启会因缺少安全 argv 而拒绝，安全降级）
+  argv: z.array(z.string()).nullable().default(null),
 })
 
 const pendingSchema = z.object({
@@ -62,6 +69,7 @@ const pendingSchema = z.object({
   command: z.string(),
   cwd: z.string().nullable(),
   redacted: z.string(),
+  argv: z.array(z.string()).nullable().default(null),
 })
 
 /** 状态 schema：projection 用它在 checkpoint 反序列化时校验（不可信输入） */
@@ -98,6 +106,24 @@ function asCommandArgs(raw: unknown): { command: string; workdir: string | null 
   return { command, workdir }
 }
 
+/**
+ * M4/M3 · 台账写入前的清洗：只保存脱敏命令；仅当脱敏未改动命令（无凭据）时
+ * 记录 argv 供 execFile 重放。脱敏抛错 → 固定占位文本 + 无 argv（绝不落原文）。
+ */
+function sanitizeForLedger(
+  command: string,
+  redact: (value: string) => string | null | undefined,
+): { command: string; redacted: string; argv: string[] | null } {
+  let safe: string | null | undefined
+  try {
+    safe = redact(command)
+  } catch {
+    safe = null
+  }
+  if (typeof safe !== 'string') return { command: REDACTED_FALLBACK, redacted: REDACTED_FALLBACK, argv: null }
+  return { command: safe, redacted: safe, argv: safe === command ? parseSafeArgv(command) : null }
+}
+
 /** 相对 workdir 按会话当前目录解析（`cd sub && npm run dev` 这类常见写法） */
 function resolveWorkdir(workdir: string | null, sessionCwd: string | null): string | null {
   if (workdir === null) return sessionCwd
@@ -121,6 +147,7 @@ function settled(state: LedgerState, pending: PendingLaunch): LedgerState {
     cwd: pending.cwd,
     sessionKey: state.sessionKey,
     redacted: pending.redacted,
+    argv: pending.argv,
   })
   if (kept.length > MAX_LEDGER_ENTRIES) kept.splice(0, kept.length - MAX_LEDGER_ENTRIES)
   return { ...state, entries: kept }
@@ -166,12 +193,14 @@ export function foldLedgerEvent(
     if (args === null || !DEV_COMMAND_RE.test(args.command)) return state
     const id = typeof data.callId === 'string' ? data.callId : ''
     if (id === '') return state
+    const safe = sanitizeForLedger(args.command, redact)
     return rememberPending(state, {
       id,
       at,
-      command: args.command,
+      command: safe.command,
       cwd: resolveWorkdir(args.workdir, state.sessionCwd),
-      redacted: redact(args.command) ?? args.command,
+      redacted: safe.redacted,
+      argv: safe.argv,
     })
   }
   if (event.type === 'tool/result') {
@@ -191,12 +220,14 @@ export function foldLedgerEvent(
     if (args === null || !DEV_COMMAND_RE.test(args.command)) return state
     const id = typeof data.subCallId === 'string' ? data.subCallId : ''
     if (id === '') return state
+    const safe = sanitizeForLedger(args.command, redact)
     return rememberPending(state, {
       id,
       at,
-      command: args.command,
+      command: safe.command,
       cwd: resolveWorkdir(args.workdir, state.sessionCwd),
-      redacted: redact(args.command) ?? args.command,
+      redacted: safe.redacted,
+      argv: safe.argv,
     })
   }
   if (event.type === 'tool/ptc-dispatch') {
@@ -243,5 +274,19 @@ export function entriesOf(state: unknown, now: number = Date.now()): LedgerEntry
   const parsed = ledgerStateSchema.safeParse(state)
   if (!parsed.success) return []
   const cutoff = now - LEDGER_TTL_MS
-  return parsed.data.entries.filter((entry) => Number.isFinite(entry.at) && entry.at >= cutoff)
+  return parsed.data.entries
+    .filter((entry) => Number.isFinite(entry.at) && entry.at >= cutoff)
+    // M4：旧版本 checkpoint 可能存了原始命令——读取时再脱敏一次，绝不把原文带到归属/重启链
+    .map((entry) => {
+      const safe = sanitizeForLedger(entry.command, defaultRedact)
+      const argv = safe.argv !== null && entry.argv !== null ? entry.argv : null
+      return {
+        at: entry.at,
+        command: safe.command,
+        cwd: entry.cwd,
+        sessionKey: entry.sessionKey,
+        redacted: safe.redacted,
+        argv,
+      }
+    })
 }

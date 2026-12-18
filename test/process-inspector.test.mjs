@@ -109,6 +109,36 @@ test('parseLsofFieldOutput：p/c/f/n 分组解析（含 cwd 与多地址）', ()
   assert.deepEqual(parseLsofFieldOutput('x\nnfoo\n'), [])
 })
 
+test('M2：parseLsofFieldOutput 读取 lsof u 字段（数值 uid）', () => {
+  const rows = parseLsofFieldOutput('p111\ncnode\nu501\nf12\nn127.0.0.1:3000\n')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].uid, 501)
+  assert.equal(parseLsofFieldOutput('p111\ncnode\nf12\nn127.0.0.1:3000\n')[0].uid, null, '缺 u 字段时为 null')
+})
+
+test('M2：parsePsIdentity 解析 pid/ppid/pgid/uid/user/lstart/command（身份复核三元组）', async () => {
+  const { parsePsIdentity } = await import('../lib/host/process-inspector.js')
+  const out = [
+    '4242 1 4242 501 jonathan Mon Aug 17 19:32:16 2026 node server.js --port 3000',
+    '1 0 1 0 root Thu Jan 1 08:01:17 1970 /sbin/launchd',
+    'garbage line',
+    '10 1 10 501 me Mon Aug 17 2026 x',
+  ].join('\n')
+  const rows = parsePsIdentity(out)
+  assert.equal(rows.length, 2, '不完整/垃圾行跳过')
+  assert.equal(rows[0].pid, 4242)
+  assert.equal(rows[0].ppid, 1)
+  assert.equal(rows[0].pgid, 4242)
+  assert.equal(rows[0].uid, 501)
+  assert.equal(rows[0].user, 'jonathan')
+  assert.equal(rows[0].command, 'node server.js --port 3000')
+  assert.equal(rows[0].startedAt, parseLstart('Mon Aug 17 19:32:16 2026'))
+  assert.equal(rows[1].uid, 0)
+  assert.equal(rows[1].user, 'root')
+  assert.equal(rows[1].pgid, 1)
+  assert.deepEqual(parsePsIdentity(''), [])
+})
+
 test('parsePsCombined：pid/ppid/pgid/user/lstart/command（command 含空格）', () => {
   const rows = parsePsCombined('4321 1 4321 jonathan Mon Aug 17 10:00:00 2026 node server.js --port 3000\n')
   assert.equal(rows.length, 1)

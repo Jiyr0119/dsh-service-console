@@ -71,7 +71,7 @@ test('元数据：只读声明 + 并发安全 + 名称', async () => {
   assert.ok(validateJsonSchemaValue(tool.parameters, { ownership: 'root-owned' }).length > 0)
 })
 
-test('query 过滤：name / port / pid / cwd（不区分大小写）', async () => {
+test('query 过滤：name / port / pid（不区分大小写）；不再匹配 cwd / 命令', async () => {
   const byPort = await tool.execute({ query: '3000' }, baseExec)
   assert.equal(byPort.count, 1)
   assert.equal(byPort.services[0].id, 'svc_vite')
@@ -87,6 +87,10 @@ test('query 过滤：name / port / pid / cwd（不区分大小写）', async () 
   const noMatch = await tool.execute({ query: 'nothing-matches-this' }, baseExec)
   assert.equal(noMatch.count, 0)
   assert.equal(noMatch.total, 0)
+
+  // M4：query 不再是 cwd / 命令的布尔预言机
+  assert.equal((await tool.execute({ query: '/Users/me/project' }, baseExec)).count, 0, 'cwd 不再可搜')
+  assert.equal((await tool.execute({ query: 'vite --port' }, baseExec)).count, 0, '命令不再可搜')
 })
 
 test('ownership 过滤 + limit 截断 + total/count 语义', async () => {
@@ -112,21 +116,32 @@ test('ownership 过滤 + limit 截断 + total/count 语义', async () => {
 test('输出符合声明的 output.schema（含 additionalProperties:false）', async () => {
   const value = await tool.execute({}, baseExec)
   assert.deepEqual(validateJsonSchemaValue(tool.output.schema, value), [])
-  // 受保护条目必须带 evidence
+  // 受保护条目带**固定**证据标签（不含原始证据/路径/命令）
   const prot = value.services.find((s) => s.id === 'svc_protected')
   assert.ok(prot.evidence.length > 0)
+  assert.deepEqual(prot.evidence, ['protected on host; lifecycle actions refused'])
+  // M4：不向模型回传 cwd / 命令 / 原始证据
+  const serialized = JSON.stringify(value)
+  assert.equal('cwd' in prot, false, '不得回传 cwd 字段')
+  assert.equal(serialized.includes('/Users/me/project'), false, '不得泄露 cwd 文本')
+  assert.equal(serialized.includes('/Users/me'), false, '不得泄露用户主目录路径')
+  assert.equal(serialized.includes('vite --port'), false, '不得泄露命令文本')
+  assert.equal(serialized.includes('system binary'), false, '不得回传原始证据')
+  assert.equal(/commandSummary|command:/.test(serialized), false, '不得回传命令字段')
   // 不允许夹带声明外字段
   assert.ok(validateJsonSchemaValue(tool.output.schema, { ...value, smuggled: true }).length > 0)
 })
 
-test('render：文本行含受保护标记 / 端口 / pid / 证据', async () => {
+test('render：文本行含受保护标记 / 端口 / pid / 固定证据标签（无原始证据）', async () => {
   const value = await tool.execute({}, baseExec)
   const blocks = tool.output.render({}, value)
   assert.equal(blocks.length, 1)
   assert.equal(blocks[0].type, 'text')
-  assert.match(blocks[0].text, /\[protected\].*ControlCenter.*pid 1594.*system binary/)
+  assert.match(blocks[0].text, /\[protected\].*ControlCenter.*pid 1594.*protected on host/)
   assert.match(blocks[0].text, /:3000 · pid 4242/)
   assert.match(blocks[0].text, /^services 3\/3 \(scanned /)
+  assert.equal(blocks[0].text.includes('/Users/me/project'), false, 'render 不含 cwd')
+  assert.equal(blocks[0].text.includes('system binary'), false, 'render 不含原始证据')
 })
 
 // ---------- rc.5 呈现层：presentCall / presentResult / presentationMeta ----------

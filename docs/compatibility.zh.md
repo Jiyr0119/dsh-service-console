@@ -8,19 +8,20 @@
 | Node.js | `>=24.22.3` | DSH 0.3.0-rc 起的运行时下限（0.2.3-alpha.1 抬到 24.22.3 / 26.13.1）；本插件是纯 ESM，无原生依赖 |
 | 平台 | macOS / Linux | 依赖 `lsof` 与 BSD/GNU `ps`；**Windows 暂不支持**（等待 `Get-NetTCPConnection` 实现） |
 | DSH 界面 | Web（含 Desktop 内置 Web 视图） | 注册的是一组 Web 插槽：右侧栏 tab、输入框上方 dock、设置页、`tool.call.toolview` 聊天卡片 |
-| 所需宿主能力 | `webServer`、`timer`；可选 `tools`、`sessionProjections`、`sessions`、`workspaceRegistry` | 缺少可选能力时对应功能降级：无 `tools` 不注册模型工具；无 `sessionProjections` 退回内存台账 |
+| 所需宿主能力 | `webServer`、`timer`；可选 `tools`、`sessionProjections`、`sessions`、`workspaceRegistry` | 缺少可选能力时对应功能降级：无 `tools` 不注册模型工具；无 `sessionProjections` 退回内存台账（不含安全 argv，重启不可用）；无 `sessions` 时 wire 里的 `sessionId` 不被采用（「本次对话」归属与重启退化） |
 
 ## 实测过的版本
 
 | DSH | 结果 |
 |---|---|
-| 0.3.0-rc.1（本机安装版） | 全部功能；GUI 自动烟测 11/11、单测 104/104（0.15.0，客户端按 0.3.0-rc.2 类型编译） |
+| 0.3.0-rc.1（本机安装版） | 全部功能；GUI 自动烟测 17/17、单测 197/197（0.16.2，客户端按 0.3.0-rc.2 类型编译） |
 | 0.3.0-rc.2（类型基线） | typecheck / build / 单测全绿；运行期与 rc.1 同一套契约（rc.2 的 break 仅涉及 Computer Use） |
 | 0.2.2-rc.5 及更早 | 不再支持：`engines.dsh` 会拒绝安装 |
 
 ## 已知边界
 
 - 冷会话（从未在本进程里恢复过）没有可读的 projection，归因退化为启发式（`workspace-inferred` / `other-local` / `unknown`），不会伪造「本次对话」。
-- 本插件的「重启」需要台账里有该服务的启动命令；没有记录时返回 `RESTART_UNSAFE`（只读提示，不猜测命令）。
+- 本插件的「重启」需要当前会话台账里有与运行中命令一致的记录，且命令无 shell 语法/凭据、已记录安全 `argv`；否则返回 `RESTART_UNSAFE` / `RESTART_MISMATCH`（只读提示，不猜测命令、不拼 shell）。
+- **M12 残余（平台依赖）**：DSH exact 路由只给 `PeerScope`（owner principal + 连接 id），不含请求方会话。插件会校验 wire `sessionId` 是否为服务端已知会话（未知/非法退化为无会话；缓存键只取服务端会话或固定 `machine`），但无法证明调用方拥有该会话；绑定需要平台暴露请求级会话身份。当前基线为 owner-only。
 - 扫描依赖 `lsof` 的权限：无权限时返回 `PERMISSION_DENIED`，不会把失败伪装成「没有服务」。
 - 快捷键默认只绑定 macOS 与 Windows Web（`⌘⇧S` / `Ctrl+Shift+S`）：Web + Linux 只允许少数组合键，默认不绑定，可在 DSH 快捷键设置里自行指定。

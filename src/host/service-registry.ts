@@ -2,9 +2,12 @@
 import { createHash } from 'node:crypto'
 import type { LedgerEntry, Ownership, Service, Snapshot, WorkspaceLike } from './types'
 import { displayNameOf, scanRaw, runCommandAsync, type CommandRunner } from './process-inspector'
-import { redact } from './redaction'
-import { classifyOwnership, type OwnershipContext } from './ownership'
+import { redactSummary } from './redaction'
+import { classifyOwnership, commandDigest, selectRestartEntry, type OwnershipContext } from './ownership'
 import { classifyProtection, type ProtectionGuard } from './protection'
+
+/** 命令摘要上限（M3 确认框要展示完整命令；有界防超大 argv 撑爆快照/日志） */
+export const MAX_COMMAND_SUMMARY = 400
 
 function sha256Hex(input: string): string {
   return createHash('sha256').update(input).digest('hex')
@@ -36,10 +39,10 @@ export async function buildSnapshot(
   const raw = await scanRaw(commandRunner, signal, commandTimeoutMs)
 
   // 按 PID 聚合 listener（保留 user，供受保护/高权限判定）
-  const byPid = new Map<number, { host: string; port: number; protocol: string; user: string | null }[]>()
+  const byPid = new Map<number, { host: string; port: number; protocol: string; user: string | null; uid: number | null }[]>()
   for (const l of raw.listeners) {
     if (!byPid.has(l.pid)) byPid.set(l.pid, [])
-    byPid.get(l.pid)!.push({ host: l.host, port: l.port, protocol: l.protocol, user: l.user })
+    byPid.get(l.pid)!.push({ host: l.host, port: l.port, protocol: l.protocol, user: l.user, uid: l.uid })
   }
 
   const services: Service[] = []
@@ -48,11 +51,15 @@ export async function buildSnapshot(
     const command = proc ? proc.command : null
     const cwd = proc ? proc.cwd : null
     const startedAt = proc ? proc.startedAt : null
+    const uid = listeners.find((l) => typeof l.uid === 'number')?.uid ?? null
     const fpSource = [pid, startedAt, command || '', cwd || '', listeners.map((l) => l.host + ':' + l.port).sort().join(',')].join('|')
     const serviceId = 'svc_' + sha256Hex(fpSource).slice(0, 12)
     const cls = classifyOwnership({ cwd, command, startedAt }, ledgers, workspaces, context)
+    const digest = commandDigest(command)
     const listenersFinal = listeners.map((l) => ({ ...l, url: isLocalhost(l.host) ? 'http://localhost:' + l.port : null }))
-    const prot = classifyProtection({ pid, name: proc?.name, command, cwd, listeners }, guard)
+    const prot = classifyProtection({ pid, uid, name: proc?.name, command, cwd, listeners }, guard)
+    // M3：重启要求运行中命令与当前会话台账一致，且记录了可安全重放（无 shell 语法/凭据）的 argv
+    const restart = selectRestartEntry({ cwd, startedAt, commandDigest: digest }, ledgers, context.sessionId ?? null)
     // fail-closed：ps 未能核实的进程，保护判定不可信 → 一律按受保护（只读）处理，
     // 并在证据链里写明原因，让 UI 能显示「无法判定，禁止操作」而不是「可以停止」。
     const unverifiedReason = raw.unverifiedPids.get(pid)
@@ -75,11 +82,13 @@ export async function buildSnapshot(
       pid,
       processGroupId: proc?.pgid ?? null,
       parentPid: proc?.ppid ?? null,
-      commandSummary: command ? redact(command)!.slice(0, 200) : null,
+      commandSummary: redactSummary(command, MAX_COMMAND_SUMMARY),
+      commandDigest: digest === '' ? null : digest,
       cwd,
       startedAt,
+      uid,
       listeners: listenersFinal,
-      restartable: !!cls.ledgerEntry,
+      restartable: restart.reason === 'ok',
       protected: blocked,
       protectionUnknown,
       ownershipEvidence: evidence,

@@ -395,6 +395,7 @@ export default {
           priority: SLOT_PRIORITY,
           registrant: PLUGIN_ID,
           locale: NS,
+          inject: (sessionId) => ({ sessionId: String(sessionId) }),
         },
         ServiceListCard,
       ),

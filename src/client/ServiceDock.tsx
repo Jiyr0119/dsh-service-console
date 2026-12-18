@@ -156,7 +156,7 @@ export function ServiceDock({ t, sessionId }: ServiceDockProps): React.ReactElem
     if (pendingId !== null) return
     setPendingId(row.id)
     // 确认条保持挂载到操作结束：确认按钮不因 pending 被卸载而丢焦点
-    api<Envelope<{ result?: string }>>('services/' + action, { serviceId: row.id })
+    api<Envelope<{ result?: string }>>('services/' + action, { serviceId: row.id, sessionId })
       .then((res) => {
         const ok = res?.ok === true
         const text = ok

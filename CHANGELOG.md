@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.16.2 (2026-12-18)
+
+**0.16.2 = 安全纵深收尾（M2/M3/M4/L8/L9/L11/M12）+ 对比度与面板语义 AA 收口。** 不新增功能面：把安全审计「上线前必须修」里本仓的 4 项（M2/M3/M4/L11）与纵深项（L8/L9）落到实现与测试，并把 M12 的平台依赖写成残余；同时修复 11px 信息文本/结果字形/链接在浅色主题的对比度、tabpanel 的 `aria-controls` 对齐与面板 `h2` 标题。
+
+### 安全纵深
+
+- **M2 · 发信号前复核身份与进程组**：`lsof` 扫描新增 `u` 字段（uid），`ps` 身份行解析 `pid/pgid/uid/user/lstart/command`；`stopService` 在 SIGTERM 前、以及 forceKill 的 SIGKILL 前重新 `ps`，要求 `pid + lstart + uid` 与快照一致、脱敏命令摘要一致，且目标属于当前用户（`hostUid`）。新错误码 `PID_REUSED` / `NOT_OWNER` / `TARGET_UNVERIFIED` / `PROTECTED_GROUP` / `PROTECTION_UNKNOWN`；8 语言均有本地化文案。目标为进程组时枚举全组：任一成员为受保护进程（宿主 PID、DSH Web 端口对应服务、root/其他用户、快照受保护 PID、系统关键进程/二进制/目录、组过大或不可枚举）即**拒绝整组操作**，绝不降级为只杀目标 PID。其他用户进程在快照保护分类层即标为 `protected`（`ProtectionGuard.hostUid`）。
+- **M3 · 重启只重放当前会话的安全 argv**：新增 `src/host/argv.ts`（严格简单命令解析，拒绝 `;`/`&&`/`|`/重定向/变量展开/环境赋值前缀/shell 包装器）；内存台账与 projection 只对「无 shell 语法且脱敏无改动」的命令记录 `argv`，含凭据命令不记录（也拒绝重启）；`restartService` 要求服务端确认的当前会话、目录边界（`path.relative`，`/ws` 不再命中 `/ws-other`）、10 分钟窗口、运行中命令摘要 === 台账命令摘要、`argv` 与记录命令严格一致。随后先 `stopService`（含 M2 复核），再 `spawn(argv[0], argv.slice(1), { cwd, detached })`，绝不 `/bin/sh -c`。命令不一致 → `RESTART_MISMATCH`；缺 argv / 他会话 / 无会话 / 被篡改 checkpoint → `RESTART_UNSAFE`；启动失败 → `START_FAILED`。确认条展示完整（已脱敏、上限 400 字）命令，并进入 live 区与 `aria-label`。
+- **M4 · 脱敏规则补齐 + 投影不落原文**：覆盖空白分隔 flag（`--token abc`、`-p pass`）、引号多词值、环境式赋值（`AWS_SECRET_ACCESS_KEY`、`*_TOKEN`/`*_SECRET`/`*_KEY` 等）、头字段（`X-Api-Key`/`Authorization`/`Cookie`）、非 JWT `Bearer`/`Basic`、任意 scheme 的 `scheme://user:pass@`、URL query 凭据（`token`/`sig`/`X-Amz-Signature`…）与 JSON 凭据字段。`redactSummary` 在脱敏失败或非字符串时返回 `[redacted]`，绝不回退原文；内存台账与 projection 状态只写脱敏命令，旧 checkpoint 读取时再脱敏一次且不继承 argv；`tools/result` 观察忽略 `isError` 调用。`service_list` 不再回传命令/cwd/证据原文：`evidence` 改为固定归属/保护标签，`query` 不再匹配命令或路径。
+- **L11 · 路由显式认证 + 回环 fail-closed**：全部 6 条 `/dsh-sc/api/*` 路由显式 `auth: 'required'`；非 owner principal 在插件内也 403；`isLoopbackCaller('')`/缺失地址改为 `false`（同进程直调应走内部函数）；README / README.zh 重写信任模型：**平台认证 + 同 Host/Origin 栅栏（第一层）+ 本机回环（第二层）**。
+- **L8/L9 · 输入 / 资源 / 持久化边界**：请求体上限 64 KiB（超限 413 + `connection: close`）；扫描 / 变更 / 配置 / 读接口分别令牌桶限流（429 `RATE_LIMITED`，8 语言文案）；扫描缓存键只由服务端 `sessions.get(id)` 确认的规范会话 id 或固定 `machine` 构成，缓存键 LRU 有界；`observedSessions` 改有界 LRU（32）；配置写改同目录临时文件 + `rename`，权限 `0600`。
+- **M12 · 会话绑定评估（残余）**：DSH exact 路由只提供 `PeerScope`（owner principal + 连接 id），不暴露请求方会话。插件把 wire `sessionId` 校验为服务端已知会话（未知/非法退化为无会话、不制造缓存键），并用于归属收窄、缓存键与重启的会话内台账校验；但无法证明调用方拥有该会话。绑定需平台在 `PeerScope` 或路由守卫暴露请求级会话身份；当前在 owner-only 前提下记录为残余（README / 兼容矩阵 / 收尾报告）。
+
+### AA 对比度与面板语义（final-ux / a11y 成本低项）
+
+- **11px 文本与链接**：`business-primary`（浅色 `#4176e6` 白底 4.23:1）用于 11px 链接/端口 hover 时，改为与 `label-primary` 自适应混合（浅色 6.3:1、深色 8.5:1）；`.portArrow` 去掉 `0.55` 透明度；告警图标改 `warn-primary` + `label-primary` 混合（浅色底 ≥3:1）；归属圆点成功/未知色同样自适应混合（浅色 4.7:1 / 深色 10:1）；`.resultMark` 从 10px 绿色字形改为「状态色 tint 圆徽 + `label-primary` 字形」（不再用 2.28:1 的浅绿小字）；`.notice` / `.confirm` / `.svcBlocked` 统一走 `warn-tertiary` 实底，`.port:hover` 走 `business-tertiary`。
+- **A1 tabpanel 语义对齐**：可见滚动区 id 改为平台 SegmentedControl 当前 tab 的 `aria-controls` 目标（`${id}-${scope}-panel`），`aria-labelledby` 指向活动 tab id；删除另外两个空 `hidden` tabpanel；焦点回退（结果 / 取消 / 行消失）统一落到该面板。
+- **A2 标题层级**：面板新增视觉隐藏 `h2`（本地化 `panel.title`）。
+- **文档 / 配图**：README 配图更新为 0.16.2 面板与确认条（含完整命令），`docs/awesome-submission.yml` 同步；README 测试表与中文 README 对齐；ROADMAP 基线、兼容矩阵与 user-guide/troubleshooting 同步。
+- **README：加入真实运行面板截图** — README/README.zh 新增「真实运行面板 / Live panel」一节，引用 DSH `0.3.0-rc.3` 隔离 profile 的 0.16.2 中文界面实拍（`assets/service-console-panel-0.16.2.png`，1280×800 深色整页，左下角标注插件名/版本）；原有 0.16.2 预览图保留并改标为「历史截图（旧版）」。
+
+### 验证
+
+- `typecheck` 0 错、`build` 0 错、单测 **197/197**（147 → 197，新增 50 例：`redaction.test.mjs` 9、`lifecycle-hardening.test.mjs` 21、`api-hardening.test.mjs` 8、`limits.test.mjs` 5、`process-inspector.test.mjs` +2、`ledger-projection.test.mjs` +2、`integration.test.mjs` +2、`i18n-dictionaries.test.mjs` +1；旧用例按新语义收紧而非删除；另修掉 `fingerprint` 用例跨秒边界的既有偶发失败——固定 fixture 的 `startedAt`）。
+- `npm run smoke:gui` **17/17**：真实 DSH + 隔离 home + 真实浏览器；新增「aria-controls/labelledby 对齐 + h2」「真实计算色值文本对比度 AA（浅色主题）」「确认条完整命令 + 取消后焦点归还」「确认条文本对比度 AA」四项门禁，另保留真实扫描/分页/fail-closed/dock 停止等；无 console error。
+- 真实进程集成用例：独立进程组临时服务经 M2 复核后按组停止；快照 lstart 与真实进程不一致时 `PID_REUSED` 且不发送任何信号（只碰测试自建进程）。
+- 版本号 0.16.1 → **0.16.2**。
+
 ## 0.16.1 (2026-12-17)
 
 **0.16.1 = 客户端 slot 注册的崩溃安全加固 + `timer` 可选化（无功能变更）。** 五仓 slot 审计发现本仓 6 处 slot 注册省略 priority、重复 apply 静默，且 `slots.inject` 的「owner 声明晚到」失败路径会把异常送进平台的 `queueMicrotask(() => { throw })` 裸抛——任何插件 try/catch 都接不住，等于 web boot 级崩溃。本版把 6 处注册统一收口到 `registerSlot`，并把 `timer` 从静态 inject 降级为可选依赖，保证任意组合下面板/dock 都能激活并工作。

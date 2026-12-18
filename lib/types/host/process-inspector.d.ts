@@ -17,6 +17,8 @@ export interface LsofFieldProcess {
     pid: number;
     /** lsof `c` 字段（命令名，可能被 lsof 截断到 9 字符；优先用 ps 的 command） */
     command: string;
+    /** lsof `u` 字段（数值 uid；M2 kill 前身份复核用，可能缺省） */
+    uid: number | null;
     /** `n` 字段（LISTEN 扫描里是地址；cwd 扫描里不出现，走 cwd 字段） */
     names: string[];
     /** 仅 `-d cwd` 扫描里出现的 `n` 值 */
@@ -36,6 +38,26 @@ export interface PsCombinedRow {
     startedAt: number | null;
     command: string;
 }
+/**
+ * M2 · 带数值 uid 的进程身份行（`ps -ww -o pid=,ppid=,pgid=,uid=,user=,lstart=,command=`）。
+ * kill 前用它复核 `pid + lstart + uid` 三元组，并枚举进程组成员。
+ */
+export interface PsIdentityRow {
+    pid: number;
+    ppid: number;
+    pgid: number | null;
+    uid: number | null;
+    user: string | null;
+    lstart: string;
+    startedAt: number | null;
+    command: string;
+}
+/**
+ * 解析带 uid 的 ps 输出。
+ * 列顺序：pid ppid pgid uid user lstart(5 token: Www Mmm D HH:MM:SS YYYY) command...
+ * @param stdout ps 输出
+ */
+export declare function parsePsIdentity(stdout: string): PsIdentityRow[];
 /**
  * 解析 `ps -o pid=,ppid=,pgid=,lstart=,command= -p <pids>` 的单次合并输出。
  * lstart 固定占 5 个 token（Www Mmm D HH:MM:SS YYYY），command 是余下全部。
@@ -97,6 +119,8 @@ export interface RawListener {
     protocol: string;
     /** lsof USER 列（如 root/jonathan），用于高权限受保护判定；解析失败为 null */
     user: string | null;
+    /** 数值 uid（lsof `u` 字段；M2 身份复核三元组 pid + lstart + uid 用） */
+    uid: number | null;
 }
 export interface RawScan {
     listeners: RawListener[];

@@ -1,5 +1,6 @@
 // T1-8 Config：配置读写与合并（默认值来自 config-schema.ts 的 Config 声明）
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Config as ConfigSchema, REFRESH_INTERVAL_CHOICES } from './config-schema'
@@ -18,7 +19,7 @@ export const CONFIG_LIMITS: Record<string, [number, number]> = {
 }
 
 // T2-4 配置持久化：本地文件（~/.dsh/plugins/dsh-service-console/config.json）
-function configFilePath(): string {
+export function configFilePath(): string {
   return join(homedir(), '.dsh', 'plugins', 'dsh-service-console', 'config.json')
 }
 
@@ -31,9 +32,8 @@ export function loadConfigFromFile(): Config {
 }
 
 /** 读原始文件（失败返回空对象） */
-export function readConfigFile(): Partial<Config> {
+export function readConfigFile(file: string = configFilePath()): Partial<Config> {
   try {
-    const file = configFilePath()
     if (!existsSync(file)) return {}
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown
     return typeof parsed === 'object' && parsed !== null ? (parsed as Partial<Config>) : {}
@@ -92,13 +92,22 @@ function stripUnknown(input: Partial<Config>): Partial<Config> {
  * 只写用户真正改过的字段：把合并结果写回文件会把部署行的值冻结成用户覆盖，
  * 之后组合行的修改就再也影响不到运行时。
  */
-export function saveConfigToFile(overrides: Partial<Config>): void {
+export function saveConfigToFile(overrides: Partial<Config>, filePath: string = configFilePath()): void {
+  let tmp: string | null = null
   try {
-    const file = configFilePath()
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, JSON.stringify(overrides, null, 2), 'utf8')
+    const dir = dirname(filePath)
+    mkdirSync(dir, { recursive: true })
+    // L9：同目录临时文件 + 0o600 + rename——崩溃不会留下截断的配置，
+    // rename 原子替换目标且新 inode 权限为 0600（不沿用旧文件更宽的权限）。
+    tmp = join(dir, '.config.' + String(process.pid) + '.' + randomBytes(6).toString('hex') + '.tmp')
+    writeFileSync(tmp, JSON.stringify(overrides, null, 2), { encoding: 'utf8', mode: 0o600 })
+    renameSync(tmp, filePath)
+    tmp = null
   } catch {
     // 持久化失败不阻断运行
+    if (tmp !== null) {
+      try { unlinkSync(tmp) } catch { /* ignore */ }
+    }
   }
 }
 

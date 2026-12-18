@@ -20,9 +20,13 @@ export interface Service {
   confidence: 'confirmed' | 'inferred' | 'unknown'
   name: string
   pid: number
+  /** 进程属主 uid（来自 lsof `u` 字段；身份复核与「仅本用户进程可操作」判定） */
+  uid?: number | null
   processGroupId?: number | null
   parentPid?: number | null
   commandSummary?: string | null
+  /** 运行中命令的脱敏摘要（M3 重启校验；不是原文，可安全外传） */
+  commandDigest?: string | null
   cwd?: string | null
   startedAt?: number | null
   listeners: Listener[]
@@ -56,10 +60,16 @@ export interface ApiResult<T = unknown> {
 
 export interface LedgerEntry {
   at: number
+  /** 已脱敏命令（不再保留原始凭据文本；匹配/展示都以它为准） */
   command: string
   cwd: string | null
   sessionKey: string | null
   redacted: string
+  /**
+   * M3：安全 argv（仅当命令无 shell 语法且脱敏无改动时记录；否则 null）。
+   * 重启走 execFile(argv) 而不是 /bin/sh -c；缺失即拒绝重放。
+   */
+  argv?: string[] | null
 }
 
 export interface Config {

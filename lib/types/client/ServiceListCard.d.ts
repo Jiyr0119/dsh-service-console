@@ -13,5 +13,8 @@
 import * as React from 'react';
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots';
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client';
-export type ServiceListCardProps = ToolCallViewProps & PropsLocale<'dsh-service-console'>;
+export type ServiceListCardProps = ToolCallViewProps & PropsLocale<'dsh-service-console'> & {
+    /** 会话作用域 inject face 注入（M3：重启只允许当前会话台账） */
+    sessionId?: string;
+};
 export declare function ServiceListCard(props: ServiceListCardProps): React.ReactElement;

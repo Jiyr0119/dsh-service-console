@@ -51,3 +51,25 @@ test('扫描预算控件与 fail-closed 文案：8 语言都有可展示的值�
     assert.match(dict['status.shown'], /\{shown\}[\s\S]*\{total\}/, lang + ': 已显示 X / Y 占位符')
   }
 })
+
+test('M2/M3 新错误码与「确认命令」：8 语言均有本地化说明（不退化为英文/键名）', () => {
+  const keys = [
+    'err.PROTECTED_GROUP',
+    'err.NOT_OWNER',
+    'err.RESTART_MISMATCH',
+    'err.START_FAILED',
+    'err.TARGET_UNVERIFIED',
+    'err.RATE_LIMITED',
+    'confirm.cmd',
+  ]
+  for (const [lang, dict] of Object.entries(dicts)) {
+    for (const key of keys) {
+      assert.ok(typeof dict[key] === 'string' && dict[key].trim().length >= 4, `${lang}:${key} 缺少本地化文案`)
+    }
+    assert.match(dict['confirm.cmd'], /\{command\}/, lang + ': confirm.cmd 需要 {command} 占位符')
+  }
+  // 错误码到词典键的约定：err.<CODE>（ServiceConsole/ServiceDock/ServiceListCard 共用）
+  for (const code of ['PROTECTED_GROUP', 'NOT_OWNER', 'RESTART_MISMATCH', 'START_FAILED', 'TARGET_UNVERIFIED', 'RATE_LIMITED']) {
+    assert.ok('err.' + code in dicts.zh, '缺少词典键 err.' + code)
+  }
+})

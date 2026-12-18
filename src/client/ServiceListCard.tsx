@@ -27,7 +27,10 @@ import {
   type ServiceListRow,
 } from './service-list-view'
 
-export type ServiceListCardProps = ToolCallViewProps & PropsLocale<'dsh-service-console'>
+export type ServiceListCardProps = ToolCallViewProps & PropsLocale<'dsh-service-console'> & {
+  /** 会话作用域 inject face 注入（M3：重启只允许当前会话台账） */
+  sessionId?: string
+}
 
 /** 结果态的纯文本兜底：把模型面 content 拼成一段（旧会话没有 meta 时走这里） */
 function contentText(content: unknown): string {
@@ -79,7 +82,7 @@ export function ServiceListCard(props: ServiceListCardProps): React.ReactElement
     if (pending) return
     setPending(true)
     setConfirming(null)
-    api<Envelope<{ result?: string }>>('services/' + action, { serviceId: row.id })
+    api<Envelope<{ result?: string }>>('services/' + action, { serviceId: row.id, sessionId: props.sessionId })
       .then((res) => {
         const ok = res?.ok === true
         const text = ok

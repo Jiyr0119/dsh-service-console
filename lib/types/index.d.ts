@@ -11,6 +11,11 @@ declare module '@deepseek-ai/cordis' {
         webServer: WebServer;
     }
 }
+/** L8：请求体上限（64 KiB）；超出返回 413，不解析、不进业务 handler */
+export declare const MAX_REQUEST_BODY_BYTES: number;
+/** L8：observedSessions 上限（LRU；不能随 body 里任意 sessionId 无限增长） */
+export declare const MAX_OBSERVED_SESSIONS = 32;
+export { SESSION_ID_RE } from './host/session-context';
 /** 错误码 → HTTP 状态（客户端只读信封，但状态码让日志/代理可读） */
 export declare function errorStatus(code: string): number;
 /** 一次请求的来源信息（handler 的第二个参数） */
@@ -19,6 +24,8 @@ export interface RequestInfo {
     loopback: boolean;
     /** 请求取消信号（客户端断开时中止扫描的 shell 子进程） */
     signal: AbortSignal;
+    /** 平台认证后的调用方 principal（owner）；无法取得时为 null（旧测试替身） */
+    principal: string | null;
 }
 /**
  * 调用方是否来自本机回环。
@@ -28,7 +35,7 @@ export interface RequestInfo {
  * 变更类路由必须只接受回环来源，否则暴露 Web UI 就等于开放一个远程杀进程入口。
  *
  * 只信任 peer socket 地址（不读 `x-forwarded-for` 之类可伪造的请求头）；
- * 无法判定来源（例如同进程直调、Unix socket）时按本机处理，保持既有行为。
+ * 地址缺失/空串一律按「非回环」处理（fail-closed）——同进程直调应走内部函数而不是绕过路由。
  */
 export declare function isLoopbackCaller(remoteAddress: string | undefined | null): boolean;
 declare const _default: {

@@ -7,6 +7,8 @@
  * @returns {(command:string) => {stdout:string, stderr:string, code:number}}
  */
 export function scanRunner(procs) {
+  const fallbackUid = typeof process.getuid === 'function' ? process.getuid() : 501
+  const uidOf = (p) => (typeof p.uid === 'number' ? p.uid : fallbackUid)
   const lstartOf = (p) => {
     if (p.lstart) return p.lstart
     const d = p.startedAt ?? new Date()
@@ -19,7 +21,8 @@ export function scanRunner(procs) {
   const listen = procs
     .filter((p) => (p.listeners ?? []).length > 0)
     .map((p) => {
-      const head = `p${p.pid}\nc${p.command ?? 'proc'}\n`
+      // lsof -Fpcnu：p/c/u/f/n（M2 身份复核用数值 uid）
+      const head = `p${p.pid}\nc${p.command ?? 'proc'}\nu${uidOf(p)}\n`
       const fds = (p.listeners ?? []).map((l, i) => `f${i + 10}\nn${l.host}:${l.port}\n`).join('')
       return head + fds
     })

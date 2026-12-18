@@ -1,6 +1,6 @@
 # dsh-service-console 路线图
 
-> 基线：**v0.16.1**（2026-12-17 工作版本，待发布）+ **DSH 0.3.0-rc.3**
+> 基线：**v0.16.2**（2026-12-18 工作版本，待发布）+ **DSH 0.3.0-rc.3**
 > 上游依据：`docs/0.3.0-rc-upgrade.zh.md`（DSH 0.3.0-rc 兼容性审计与实施状态）
 > 本文件是「接下来做什么、为什么、怎么验收」的唯一来源；`PRD.zh.md` 保留产品定义，`TASKS.zh.md` 保留历史任务。
 
@@ -10,8 +10,8 @@
 
 | 维度 | 现状 |
 |---|---|
-| 版本 | 0.16.1（`engines.dsh: ^0.3.0-rc.1`，Node ≥ 24.22.3） |
-| 测试 | 147 个用例：纯函数（发现/归属/脱敏/受保护）→ 契约（真实 `ToolExecution`、slot props、loopback）→ 集成（真实 `lsof` + 临时 HTTP server） |
+| 版本 | 0.16.2（`engines.dsh: ^0.3.0-rc.1`，Node ≥ 24.22.3） |
+| 测试 | 197 个用例：纯函数（发现/归属/脱敏/保护/argv）→ 契约（真实 `ToolExecution`、slot props、loopback、路由加固、生命周期）→ 集成（真实 `lsof` + 临时 HTTP server + 真实进程组停止/竞态拒绝） |
 | 客户端面 | 右侧栏页面型 tab（`sidebarRightTabs` + `sidebar.right.pane.tab`/`.title`）、`conversation.session.header.utilities`（入口）、`settings.section` + `settings.section.icon`（设置页） |
 | 宿主面 | 6 条 `webServer` JSON 路由（scan/detail/stop/restart/config/actions）、1 个只读模型工具 `service_list`、`tools/result` 台账监听、配置持久化 |
 | 已知缺口 | 卡片的**真实运行时**尚未验证（隔离 smoke home 无模型凭据，无法产生工具调用）；无 composer 常驻 pill；Windows 不支持；7 种语言缺词典 |
@@ -159,3 +159,13 @@ v0.8.0 的关键成果是两个**静默真 bug** 的修复（台账读错字段�
 - **M7 残余项收口**：控制台每组首屏只渲染 40 行，组头保留真实总数，底部「还有 N 项…」按需加载下一页；不引入新依赖，保留可变行高与键盘焦点稳定性。
 - **体验打磨**：扫描失败按错误码给出下一步；检查器列出全部监听端点；页面隐藏时暂停自动轮询、回到前台补扫。
 - **验收**：`typecheck` / `build` / 单测 117/117；元数据规范由单测锁定。仍未完成的 M7 项只剩「真机 500 服务规模下的扫描耗时」人工测量。
+
+---
+
+## 12. 0.16.2 追加（安全纵深收尾 + AA 对比度 / 面板语义）
+
+- **M2/M3/M4/L11**：kill 前复核 `pid + lstart + uid` 与命令摘要、进程组含受保护成员拒绝整组、其他用户进程只读；重启只重放当前会话一致命令的安全 argv（`spawn` 直放，无 `/bin/sh -c`），确认条展示完整命令；脱敏规则补齐 flag/环境式赋值/头字段/URL query/JSON，台账与 projection 不落原文；`service_list` 只回传固定标签、不回传命令/cwd/证据原文；全部路由显式 `auth: 'required'`，回环缺失地址 fail-closed。
+- **L8/L9**：64 KiB 请求体上限、令牌桶限流、服务端会话缓存键 + 有界 LRU、`observedSessions` LRU、配置原子写 `0600`。
+- **M12**：评估结论为平台 exact 路由不暴露请求方会话；已做服务端已知会话校验/缓存键隔离/重启会话内校验，绑定残余与平台依赖写入 README 与兼容矩阵。
+- **AA / UX**：11px 链接/端口 hover、告警图标、归属圆点与结果字形对比度；tabpanel `aria-controls`/`aria-labelledby` 对齐并删除空隐藏面板；面板补 `h2`。
+- **验收**：typecheck/build 0 错、单测 197/197、GUI 烟测 17/17（含真实计算对比度与完整命令确认条断言）。

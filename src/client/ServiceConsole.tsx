@@ -326,6 +326,9 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
   const [config, setConfig] = React.useState<ConfigData | null>(null)
   const [scope, setScope] = React.useState<ServiceScope>('workspace')
   const scopeTouched = React.useRef(false)
+  // A1：可见面板 id 必须等于平台 SegmentedControl 当前 tab 的 aria-controls
+  // （`${SegmentedControl id}-${value}-panel`）；焦点回退也落到这个容器。
+  const panelId = `${idBase}-scope-${scope}-panel`
   // 页面级可见性：最小化 / 切到别的窗口时暂停自动轮询（与 dock 一致）
   const [pageHidden, setPageHidden] = React.useState<boolean>(
     () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
@@ -346,7 +349,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
       const detail = document.getElementById(`${idBase}-detail-btn-${rowId}`)
       if (detail !== null) { detail.focus(); return }
       // 行已消失（停止成功）时把焦点交还列表容器，避免掉到 body
-      document.getElementById(`${idBase}-scroll`)?.focus()
+      document.getElementById(panelId)?.focus()
     })
   }
 
@@ -399,7 +402,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         setView({ phase: 'done', at, data: res?.data ?? null, err: null, errCode: null })
         // 行可能在操作后消失（停止成功）：焦点掉到 body 时交还列表容器
         if (typeof document !== 'undefined' && document.activeElement === document.body) {
-          document.getElementById(`${idBase}-scroll`)?.focus()
+          document.getElementById(panelId)?.focus()
         }
       })
       .catch((e: Error) => {
@@ -408,7 +411,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         if (!budgetFailed) setFailureStreak((n) => n + 1)
         setView({ phase: 'error', at, data: null, err: String(e?.message || e), errCode: null })
       })
-  }, [sessionId, config?.scanTimeoutMs])
+  }, [sessionId, config?.scanTimeoutMs, panelId])
 
   React.useEffect(() => { if (visible && view.phase === 'idle') scan() }, [visible, scan, view.phase])
 
@@ -451,7 +454,8 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
     if (pending) return
     setPending(true)
     // 确认条保持挂载到操作结束：否则取得焦点的「确认」按钮会先被卸载、焦点丢失
-    api<Envelope<{ result?: string }>>('services/' + action, { serviceId: svc.id })
+    // M3：重启需要当前会话；服务端只在会话存在时采用并校验会话内台账
+    api<Envelope<{ result?: string }>>('services/' + action, { serviceId: svc.id, sessionId })
       .then((res) => {
         let ok: boolean
         let text: string
@@ -514,6 +518,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
       data-dsh-sc="panel"
       data-dsh-sc-phase={view.phase}
       data-dsh-sc-session={sessionId}>
+      <h2 className={styles.srOnly}>{tr('panel.title')}</h2>
       {toast ? (
         <Toast key={toast.seq} text={toast.text} tone={toast.tone} onDone={() => setToast(null)} />
       ) : null}
@@ -588,7 +593,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         </div>
       ) : null}
 
-      <div id={idBase + '-scroll'} tabIndex={-1}
+      <div id={panelId} data-dsh-sc="scroll" tabIndex={-1}
         role="tabpanel"
         aria-labelledby={idBase + '-scope-' + scope} className={styles.scroll}
         aria-busy={scanning}>
@@ -659,6 +664,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
                       onAction={(action) => runAction(svc, action)}
                       onConfirm={(action) => confirmAction(svc, action)}
                       onCancel={() => setConfirming(null)}
+                      scrollId={panelId}
                     />
                   ))}
                   {group.hidden > 0 ? (
@@ -697,10 +703,6 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
 
       </div>
 
-      {SCOPE_VALUES.filter((s) => s !== scope).map((s) => (
-        <div key={s} id={idBase + '-scope-' + s + '-panel'} role="tabpanel"
-          aria-labelledby={idBase + '-scope-' + s} hidden />
-      ))}
     </div>
   )
 }
@@ -721,11 +723,13 @@ interface ServiceRowProps {
   onAction: (action: 'stop' | 'restart') => void
   onConfirm: (action: 'stop' | 'restart') => void
   onCancel: () => void
+  /** A1：当前可见 tabpanel 的 id（取消/完成后焦点回退到列表容器） */
+  scrollId: string
 }
 
 function ServiceRow({
   t, idBase, svc, level, expanded, confirming, pending, result,
-  onToggleDetail, onAction, onConfirm, onCancel,
+  onToggleDetail, onAction, onConfirm, onCancel, scrollId,
 }: ServiceRowProps): React.ReactElement {
   const ports = uniquePorts(svc)
   const url = primaryUrl(svc)
@@ -755,6 +759,9 @@ function ServiceRow({
     pid: String(svc.pid),
     action: confirming.action === 'stop' ? t('action.stop') : t('action.restart'),
   })
+  // M3：确认框展示完整（已脱敏、有界）命令；重启前用户能核对自己将重放什么
+  const confirmCmd = command === '' ? '' : t('confirm.cmd', { command })
+  const confirmAnnounce = [confirmText, confirmCmd].filter((part) => part !== '').join(' ')
   React.useEffect(() => {
     const previous = prevConfirming.current
     prevConfirming.current = confirming
@@ -768,10 +775,10 @@ function ServiceRow({
       requestAnimationFrame(() => {
         const button = lastActionRef.current === 'restart' ? restartRef.current : stopRef.current
         if (button !== null) { button.focus(); return }
-        document.getElementById(`${idBase}-scroll`)?.focus()
+        document.getElementById(scrollId)?.focus()
       })
     }
-  }, [confirming, pending, idBase])
+  }, [confirming, pending, scrollId])
   const startAction = (action: 'stop' | 'restart'): void => {
     lastActionRef.current = action
     onAction(action)
@@ -872,13 +879,18 @@ function ServiceRow({
       </div>
 
       {/* 常驻 live region：确认条出现/清理时播报确认句（role=group 本身不是 live） */}
-      <span role="status" aria-live="polite" className={styles.srOnly}>{confirmText}</span>
+      <span role="status" aria-live="polite" className={styles.srOnly}>{confirmAnnounce}</span>
 
       {confirming === null ? null : (
         <div className={styles.confirm} role="group"
-          aria-label={confirmText}>
+          aria-label={confirmAnnounce}>
           <span className={styles.confirmIcon} aria-hidden="true"><WarningIcon /></span>
-          <span className={styles.confirmTxt}>{confirmText}</span>
+          <span className={styles.confirmBody}>
+            <span className={styles.confirmTxt}>{confirmText}</span>
+            {confirmCmd === '' ? null : (
+              <span className={styles.confirmCmd} data-dsh-sc="confirm-command">{confirmCmd}</span>
+            )}
+          </span>
           <span className={styles.confirmActions}>
             <Button variant="primary" size="sm" ref={confirmRef}
               aria-disabled={pending ? true : undefined}

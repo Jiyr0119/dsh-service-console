@@ -15,8 +15,17 @@ export interface ToolExecLike {
         sessionId?: string;
     } | null;
 }
+/** tools/result 的第二参数（只读 isError；缺省视为成功，兼容旧调用/旧测试） */
+export interface ToolResultLike {
+    isError?: boolean;
+}
 export declare class SessionLedger {
     private entries;
     get list(): LedgerEntry[];
-    observe(exec: ToolExecLike | null): void;
+    /**
+     * 观察一次已结算的 bash 调用。
+     * @param exec tools/result 的 ToolExecution
+     * @param result tools/result 的结果（M3：失败/被拒绝的调用不落台账；缺省视为成功）
+     */
+    observe(exec: ToolExecLike | null, result?: ToolResultLike | null): void;
 }

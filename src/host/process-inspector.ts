@@ -77,6 +77,8 @@ export interface LsofFieldProcess {
   pid: number
   /** lsof `c` 字段（命令名，可能被 lsof 截断到 9 字符；优先用 ps 的 command） */
   command: string
+  /** lsof `u` 字段（数值 uid；M2 kill 前身份复核用，可能缺省） */
+  uid: number | null
   /** `n` 字段（LISTEN 扫描里是地址；cwd 扫描里不出现，走 cwd 字段） */
   names: string[]
   /** 仅 `-d cwd` 扫描里出现的 `n` 值 */
@@ -98,13 +100,17 @@ export function parseLsofFieldOutput(stdout: string): LsofFieldProcess[] {
     if (tag === 'p') {
       const pid = parseInt(value, 10)
       if (!Number.isFinite(pid)) { current = null; pendingFd = null; continue }
-      current = { pid, command: '', names: [], cwd: null }
+      current = { pid, command: '', uid: null, names: [], cwd: null }
       rows.push(current)
       pendingFd = null
       continue
     }
     if (current === null) continue
     if (tag === 'c') current.command = value
+    else if (tag === 'u') {
+      const uid = parseInt(value, 10)
+      if (Number.isFinite(uid)) current.uid = uid
+    }
     else if (tag === 'f') pendingFd = value
     else if (tag === 'n') {
       if (pendingFd === 'cwd') current.cwd = value
@@ -122,6 +128,54 @@ export interface PsCombinedRow {
   lstart: string
   startedAt: number | null
   command: string
+}
+
+/**
+ * M2 · 带数值 uid 的进程身份行（`ps -ww -o pid=,ppid=,pgid=,uid=,user=,lstart=,command=`）。
+ * kill 前用它复核 `pid + lstart + uid` 三元组，并枚举进程组成员。
+ */
+export interface PsIdentityRow {
+  pid: number
+  ppid: number
+  pgid: number | null
+  uid: number | null
+  user: string | null
+  lstart: string
+  startedAt: number | null
+  command: string
+}
+
+/**
+ * 解析带 uid 的 ps 输出。
+ * 列顺序：pid ppid pgid uid user lstart(5 token: Www Mmm D HH:MM:SS YYYY) command...
+ * @param stdout ps 输出
+ */
+export function parsePsIdentity(stdout: string): PsIdentityRow[] {
+  const rows: PsIdentityRow[] = []
+  for (const line of String(stdout).split('\n')) {
+    const t = line.trim()
+    if (t === '') continue
+    const parts = t.split(/\s+/)
+    // 最少 11 个 token：6 个前导列 + 5 个 lstart token + 至少 1 个 command token
+    if (parts.length < 11) continue
+    const pid = parseInt(parts[0] as string, 10)
+    const ppid = parseInt(parts[1] as string, 10)
+    const pgid = parseInt(parts[2] as string, 10)
+    const uid = parseInt(parts[3] as string, 10)
+    if (!Number.isFinite(pid) || !Number.isFinite(ppid)) continue
+    const lstart = parts.slice(5, 10).join(' ')
+    rows.push({
+      pid,
+      ppid,
+      pgid: Number.isFinite(pgid) ? pgid : null,
+      uid: Number.isFinite(uid) ? uid : null,
+      user: parts[4] ?? null,
+      lstart,
+      startedAt: parseLstart(lstart),
+      command: parts.slice(10).join(' '),
+    })
+  }
+  return rows
 }
 
 /**
@@ -284,6 +338,8 @@ export interface RawListener {
   protocol: string
   /** lsof USER 列（如 root/jonathan），用于高权限受保护判定；解析失败为 null */
   user: string | null
+  /** 数值 uid（lsof `u` 字段；M2 身份复核三元组 pid + lstart + uid 用） */
+  uid: number | null
 }
 
 export interface RawScan {
@@ -314,7 +370,7 @@ export async function scanRaw(
   const partialWarnings: string[] = []
   const run = (command: string): CommandResult | Promise<CommandResult> => commandRunner(command, commandTimeoutMs, signal)
 
-  const tcp = await run('lsof -nP -iTCP -sTCP:LISTEN -Fpcn')
+  const tcp = await run('lsof -nP -iTCP -sTCP:LISTEN -Fpcnu')
   let scanError: RawScan['scanError'] = null
   if (tcp.code === 125) {
     partialWarnings.push('TCP listener scan aborted')
@@ -340,7 +396,9 @@ export async function scanRaw(
   const listeners: RawListener[] = []
   const pidSet = new Set<number>()
   const seenListeners = new Set<string>()
+  const uidByPid = new Map<number, number>()
   for (const group of groups) {
+    if (group.uid !== null && !uidByPid.has(group.pid)) uidByPid.set(group.pid, group.uid)
     for (const name of group.names) {
       const { host, port } = parseAddress(name)
       if (host === null || port === null) continue
@@ -349,7 +407,7 @@ export async function scanRaw(
       const key = group.pid + '|' + host + '|' + port + '|' + protocol
       if (seenListeners.has(key)) continue
       seenListeners.add(key)
-      listeners.push({ pid: group.pid, host, port, protocol, user: null })
+      listeners.push({ pid: group.pid, host, port, protocol, user: null, uid: uidByPid.get(group.pid) ?? group.uid })
       pidSet.add(group.pid)
     }
   }

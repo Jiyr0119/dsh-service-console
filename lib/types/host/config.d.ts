@@ -4,13 +4,14 @@ export { REFRESH_INTERVAL_CHOICES };
 /** schema 默认值（唯一声明处） */
 export declare const DEFAULT_CONFIG: Config;
 export declare const CONFIG_LIMITS: Record<string, [number, number]>;
+export declare function configFilePath(): string;
 /**
  * 读取 UI 覆盖文件，并用同一份 schema 校验/补默认值。
  * @returns 合并后的配置（坏文件退化为默认值，不抛）
  */
 export declare function loadConfigFromFile(): Config;
 /** 读原始文件（失败返回空对象） */
-export declare function readConfigFile(): Partial<Config>;
+export declare function readConfigFile(file?: string): Partial<Config>;
 /**
  * schema 校验 + 合并：schema 默认值 ← 组合行（部署基线）← UI 覆盖文件（用户显式选择）。
  *
@@ -28,7 +29,7 @@ export declare function normalizeConfig(overrides?: Partial<Config>, rowConfig?:
  * 只写用户真正改过的字段：把合并结果写回文件会把部署行的值冻结成用户覆盖，
  * 之后组合行的修改就再也影响不到运行时。
  */
-export declare function saveConfigToFile(overrides: Partial<Config>): void;
+export declare function saveConfigToFile(overrides: Partial<Config>, filePath?: string): void;
 export declare function validateConfigPatch(patch: Record<string, unknown>): {
     ok: true;
     next: Partial<Config>;

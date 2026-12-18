@@ -130,10 +130,11 @@ test('host 双装载 + tools：service_list 重复注册被跳过', () => {
 const { isLoopbackCaller } = await import('../lib/index.js')
 
 test('isLoopbackCaller：回环地址（含 IPv4-mapped）放行，其余拒绝', () => {
-  for (const addr of [undefined, null, '', '127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.0.53', 'localhost']) {
+  for (const addr of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.0.53', 'localhost']) {
     assert.equal(isLoopbackCaller(addr), true, String(addr))
   }
-  for (const addr of ['192.168.1.9', '10.0.0.2', '::ffff:192.168.1.9', '203.0.113.7', 'fe80::1']) {
+  // L11：缺失/空地址按非回环 fail-closed（同进程直调应走内部函数，不能借道路由）
+  for (const addr of [undefined, null, '', '   ', '192.168.1.9', '10.0.0.2', '::ffff:192.168.1.9', '203.0.113.7', 'fe80::1']) {
     assert.equal(isLoopbackCaller(addr), false, String(addr))
   }
 })

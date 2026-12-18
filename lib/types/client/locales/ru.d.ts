@@ -50,6 +50,7 @@ export declare const RU_DICT: {
     'confirm.stop': string;
     'confirm.restart': string;
     'confirm.txt': string;
+    'confirm.cmd': string;
     'result.stopped': string;
     'result.restarted': string;
     'result.error': string;
@@ -81,6 +82,12 @@ export declare const RU_DICT: {
     'err.PROTECTION_UNKNOWN': string;
     'err.GRACEFUL_TIMEOUT': string;
     'err.RESTART_UNSAFE': string;
+    'err.RESTART_MISMATCH': string;
+    'err.START_FAILED': string;
+    'err.PROTECTED_GROUP': string;
+    'err.NOT_OWNER': string;
+    'err.TARGET_UNVERIFIED': string;
+    'err.RATE_LIMITED': string;
     'err.PORT_CONFLICT': string;
     'err.START_TIMEOUT': string;
     'err.FORBIDDEN_REMOTE': string;

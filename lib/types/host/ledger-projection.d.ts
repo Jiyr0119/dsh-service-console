@@ -11,9 +11,12 @@ export interface PendingLaunch {
     /** tool/call 的 callId，或 PTC 的 subCallId */
     id: string;
     at: number;
+    /** 已脱敏命令（M4：投影状态随会话日志持久化，绝不落原始凭据） */
     command: string;
     cwd: string | null;
     redacted: string;
+    /** M3：安全 argv（仅无 shell 语法且无凭据的命令；否则 null） */
+    argv: string[] | null;
 }
 /** 台账状态（纯 JSON，projection 的持久化前提） */
 export interface LedgerState {
@@ -34,6 +37,7 @@ export declare const ledgerStateSchema: z.ZodObject<{
         cwd: z.ZodNullable<z.ZodString>;
         sessionKey: z.ZodNullable<z.ZodString>;
         redacted: z.ZodString;
+        argv: z.ZodDefault<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
     pending: z.ZodDefault<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -41,6 +45,7 @@ export declare const ledgerStateSchema: z.ZodObject<{
         command: z.ZodString;
         cwd: z.ZodNullable<z.ZodString>;
         redacted: z.ZodString;
+        argv: z.ZodDefault<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>>;
 }, z.core.$strip>;
 /** 折叠需要的事件形状（避免把整个 SessionEvent 联合拖进纯函数） */
@@ -75,6 +80,7 @@ export declare function createLedgerProjection(redact: (command: string) => stri
             cwd: z.ZodNullable<z.ZodString>;
             sessionKey: z.ZodNullable<z.ZodString>;
             redacted: z.ZodString;
+            argv: z.ZodDefault<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
         pending: z.ZodDefault<z.ZodArray<z.ZodObject<{
             id: z.ZodString;
@@ -82,6 +88,7 @@ export declare function createLedgerProjection(redact: (command: string) => stri
             command: z.ZodString;
             cwd: z.ZodNullable<z.ZodString>;
             redacted: z.ZodString;
+            argv: z.ZodDefault<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>>;
     }, z.core.$strip>;
     readonly stateVersion: 1;

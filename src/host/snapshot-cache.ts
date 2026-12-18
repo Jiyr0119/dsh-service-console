@@ -21,6 +21,8 @@ export interface SnapshotCacheOptions {
   staleWhileErrorMs?: number
   /** 注入时钟（单测用） */
   now?: () => number
+  /** 缓存键上限（L8：键来自服务端会话/固定 machine；仍加 LRU 防未来键增长） */
+  maxEntries?: number
 }
 
 export class SnapshotCache<T> {
@@ -28,11 +30,13 @@ export class SnapshotCache<T> {
   private readonly inflight = new Map<string, Promise<T>>()
   private readonly ttlMs: number
   private readonly staleWhileErrorMs: number
+  private readonly maxEntries: number
   private readonly now: () => number
 
   constructor(options: SnapshotCacheOptions = {}) {
     this.ttlMs = options.ttlMs ?? 1000
     this.staleWhileErrorMs = options.staleWhileErrorMs ?? 5000
+    this.maxEntries = Math.max(1, options.maxEntries ?? 32)
     this.now = options.now ?? Date.now
   }
 
@@ -49,6 +53,12 @@ export class SnapshotCache<T> {
     if (pending === undefined) {
       pending = load().then((value) => {
         this.entries.set(key, { at: this.now(), value })
+        // 有界缓存：超限淘汰最久未写入的键（Map 插入顺序；命中 TTL 不重排，简单可测）
+        while (this.entries.size > this.maxEntries) {
+          const oldest = this.entries.keys().next()
+          if (oldest.done === true) break
+          this.entries.delete(oldest.value)
+        }
         return value
       })
       this.inflight.set(key, pending)

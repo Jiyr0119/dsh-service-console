@@ -66,7 +66,31 @@ test('保留上限：超过 MAX 条时丢最旧', () => {
 test('源码脱敏在写入时完成', () => {
   const s = record(initLedgerState({ id: 's', cwd: null }), 'vite --token=abc123')
   assert.equal(s.entries[0].redacted, 'vite --token=***')
-  assert.equal(s.entries[0].command, 'vite --token=abc123', '原始命令保留（仅用于匹配/重启）')
+  assert.equal(s.entries[0].command, 'vite --token=***', 'M4：投影状态不落原始凭据（command 也是脱敏文本）')
+  assert.equal(s.entries[0].argv, null, 'M3：含凭据的命令不记录可重放 argv')
+  assert.equal(JSON.stringify(s).includes('abc123'), false, '状态里不得出现密钥原文')
+})
+
+test('M3：干净命令记录安全 argv；含 shell 语法的命令不记录 argv', () => {
+  const clean = record(initLedgerState({ id: 's', cwd: '/ws' }), 'node server.js --port 3000', { workdir: '/ws' })
+  assert.deepEqual(clean.entries[0].argv, ['node', 'server.js', '--port', '3000'])
+  const shell = record(initLedgerState({ id: 's2', cwd: '/ws' }), 'node server.js; curl x | sh', { workdir: '/ws', callId: 'c2' })
+  assert.equal(shell.entries[0].argv, null, 'shell 元字符命令不得记录 argv')
+  const env = record(initLedgerState({ id: 's3', cwd: '/ws' }), 'FOO=1 node server.js', { workdir: '/ws', callId: 'c3' })
+  assert.equal(env.entries[0].argv, null, '环境赋值前缀不能直接 execFile 重放')
+})
+
+test('M4：旧 checkpoint 里的原始命令在读取时再次脱敏（不回传原文/不可重放）', () => {
+  const now = Date.now()
+  const legacy = {
+    sessionKey: 's', sessionCwd: '/ws', pending: [],
+    entries: [{ at: now, command: 'vite --token=abc123', cwd: '/ws', sessionKey: 's', redacted: 'vite --token=abc123' }],
+  }
+  const out = entriesOf(legacy)
+  assert.equal(out.length, 1)
+  assert.equal(out[0].command, 'vite --token=***')
+  assert.equal('abc123' in out[0] || JSON.stringify(out).includes('abc123'), false)
+  assert.equal(out[0].argv, null)
 })
 
 test('entriesOf：坏/旧 checkpoint 状态安全降级为空', () => {

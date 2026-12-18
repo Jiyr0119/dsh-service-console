@@ -11,7 +11,12 @@ import type { ConsoleKey } from './dictionaries';
 import type { TagTone } from '@deepseek-ai/dsh-client-ui-primitives';
 /** 卡片最多展示多少行（meta 由宿主限长，这里再兜一次，防止回放旧数据） */
 export declare const MAX_CARD_ROWS = 20;
-/** 归属 → 主题色（两处 UI 共用，避免各写一份） */
+/**
+ * 归属 → 主题色（两处 UI 共用，避免各写一份）。
+ *
+ * 成功/告警两档在同色系里混入 label-primary（浅色主题里它接近黑、深色里接近白），
+ * 让 6px 圆点在浅色底上也达到图形对比 3:1（平台 success-primary 白底仅 2.28:1）。
+ */
 export declare const OWNERSHIP_COLOR: Record<Ownership, string>;
 /**
  * 归属徽标的 tone：统一 `neutral`。

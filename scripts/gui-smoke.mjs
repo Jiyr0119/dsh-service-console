@@ -52,6 +52,90 @@ const fail = (name, error) => { results.push({ name, ok: false, error: String(er
 const skip = (name, why) => console.log(`  \u25cb ${name}：SKIP（${why}）`)
 function assert(cond, message) { if (!cond) throw new Error(message) }
 
+/**
+ * 取消扫描路由拦截并做一次真实扫描，**等待它真正结束**再返回。
+ * 否则上一步的真实请求可能在本步注入 fixture 之后才返回，把刚渲染的 fixture 覆盖掉（视觉/确认断言会抖动）。
+ */
+async function restoreRealScan(page) {
+  await page.unroute('**/dsh-sc/api/services/scan').catch(() => {})
+  await page.locator('[data-dsh-sc="panel"] button[aria-label="重新扫描"]').first().click().catch(() => {})
+  await page.waitForFunction(
+    () => {
+      const phase = document.querySelector('[data-dsh-sc="panel"]')?.getAttribute('data-dsh-sc-phase')
+      return phase === 'done' || phase === 'error' || phase === 'timeout'
+    },
+    null,
+    { timeout: 20_000 },
+  ).catch(() => {})
+  await page.waitForTimeout(150)
+}
+
+/** AA 对比度审计：对面板内所有可见文本节点按实际计算色值/背景合成求对比度（11px 信息文本需 ≥4.5:1） */
+async function contrastAudit(page) {
+  return page.evaluate(() => {
+    const parse = (str) => {
+      const m = /rgba?\(([^)]+)\)/.exec(str)
+      if (m === null) return null
+      const p = m[1].split(/[,\s/]+/).map(Number)
+      return { r: p[0], g: p[1], b: p[2], a: p[3] === undefined ? 1 : p[3] }
+    }
+    const lum = (c) => {
+      const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+    }
+    const ratio = (a, b) => {
+      const l1 = lum(a), l2 = lum(b)
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+    }
+    const bgOf = (el) => {
+      const layers = []
+      let e = el
+      while (e !== null) {
+        const cs = getComputedStyle(e)
+        const c = parse(cs.backgroundColor)
+        if (c !== null && c.a > 0) {
+          layers.push(c)
+          if (c.a >= 1) break
+        }
+        e = e.parentElement
+      }
+      // 以面板主题实际底色（缺省白）合成
+      let out = { r: 255, g: 255, b: 255 }
+      for (let i = layers.length - 1; i >= 0; i -= 1) {
+        const c = layers[i]
+        out = { r: c.r * c.a + out.r * (1 - c.a), g: c.g * c.a + out.g * (1 - c.a), b: c.b * c.a + out.b * (1 - c.a) }
+      }
+      return out
+    }
+    const panel = document.querySelector('[data-dsh-sc="panel"]')
+    if (panel === null) return { error: 'panel not found' }
+    const failures = []
+    let checked = 0
+    for (const el of panel.querySelectorAll('*')) {
+      const text = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => (n.textContent ?? '').trim()).join(' ').trim()
+      if (text === '') continue
+      if (el.closest('[aria-hidden="true"]') !== null) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 1 || rect.height <= 1) continue
+      const cs = getComputedStyle(el)
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue
+      const fg = parse(cs.color)
+      if (fg === null) continue
+      const bg = bgOf(el)
+      const fgMixed = { r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a) }
+      const size = parseFloat(cs.fontSize)
+      const bold = parseInt(cs.fontWeight, 10) >= 700
+      const need = (size >= 24 || (bold && size >= 18.66)) ? 3 : 4.5
+      const r = ratio(fgMixed, bg)
+      checked += 1
+      if (r < need) failures.push({ text: text.slice(0, 40), size, ratio: Number(r.toFixed(2)), need, color: cs.color })
+    }
+    const bg = bgOf(panel)
+    const theme = (bg.r + bg.g + bg.b) / 3 > 128 ? 'light' : 'dark'
+    return { checked, theme, failures }
+  })
+}
+
 /** 只允许删临时 home 下的专用 profile，避免误删用户数据 */
 function assertSafeHome() {
   assert(resolve(PROFILE_DIR) === resolve(join(HOME_DIR, 'profiles', PROFILE)), `unexpected profile dir ${PROFILE_DIR}`)
@@ -337,11 +421,39 @@ async function main() {
       assert(selected === 1, `expected exactly one selected scope tab, got ${selected}`)
       const panelRole = await page.locator('[data-dsh-sc="panel"] [role="tabpanel"]:not([hidden])').count()
       assert(panelRole === 1, `expected one visible tabpanel, got ${panelRole}`)
+      // A1：活动 tab 的 aria-controls 必须指向可见面板；aria-labelledby 指向活动 tab；无空隐藏面板
+      const activeTab = tablist.locator('[role="tab"][aria-selected="true"]').first()
+      const activeTabId = await activeTab.getAttribute('id')
+      const activeControls = await activeTab.getAttribute('aria-controls')
+      const visiblePanel = page.locator('[data-dsh-sc="panel"] [role="tabpanel"]:not([hidden])').first()
+      const visiblePanelId = await visiblePanel.getAttribute('id')
+      const labelledBy = await visiblePanel.getAttribute('aria-labelledby')
+      assert(activeControls === visiblePanelId, `active tab aria-controls=${String(activeControls)} must equal visible tabpanel id=${String(visiblePanelId)}`)
+      assert(labelledBy === activeTabId, `tabpanel aria-labelledby=${String(labelledBy)} must reference active tab=${String(activeTabId)}`)
+      const hiddenPanels = await page.locator('[data-dsh-sc="panel"] [role="tabpanel"][hidden]').count()
+      assert(hiddenPanels === 0, `empty hidden tabpanels should be gone, got ${hiddenPanels}`)
+      // A2：面板必须有 h2 标题层级
+      const panelHeading = page.locator('[data-dsh-sc="panel"] h2').first()
+      const headingText = (await panelHeading.textContent()) ?? ''
+      assert(headingText.includes('服务控制台'), `panel h2 missing/localized: ${headingText}`)
       pass('范围分段控件具备 tablist/tabpanel 语义', `tabs=${tabs}`)
+      pass('面板语义：aria-controls/labelledby 对齐 + h2 标题', `panel=${visiblePanelId}`)
     } catch (e) {
       await page.screenshot({ path: join(ARTIFACTS, 'a11y-failed.png') })
       fail('范围分段控件具备 tablist/tabpanel 语义', e.message)
       throw e
+    }
+
+    // 4b-1b) AA 对比度：面板内可见文本（含 11px 信息文本）实际计算色值 ≥ 4.5:1
+    try {
+      const audit = await contrastAudit(page)
+      assert(audit !== null && !audit.error, 'contrast audit failed to run: ' + JSON.stringify(audit))
+      assert(audit.checked >= 5, 'contrast audit found too few text nodes: ' + String(audit.checked))
+      assert(audit.failures.length === 0, 'low contrast text: ' + JSON.stringify(audit.failures.slice(0, 6)))
+      pass('面板文本对比度 AA（11px 信息文本 ≥4.5:1）', `theme=${audit.theme} checked=${audit.checked}`)
+    } catch (e) {
+      await page.screenshot({ path: join(ARTIFACTS, 'contrast-failed.png') }).catch(() => {})
+      fail('面板文本对比度 AA', e.message)
     }
 
     // 4b-2) 大列表分页：300 条同组服务只渲染首屏一页，点「还有 N 项」再加载一页
@@ -389,9 +501,8 @@ async function main() {
       await page.screenshot({ path: join(ARTIFACTS, 'bulk-failed.png') })
       fail('大列表分组分页', e.message)
     } finally {
-      await page.unroute('**/dsh-sc/api/services/scan').catch(() => {})
-      // 恢复真实扫描结果，避免把注入快照带进后续标题/toggle 断言
-      await page.locator('[data-dsh-sc="panel"] button[aria-label="重新扫描"]').first().click().catch(() => {})
+      // 恢复真实扫描结果并等它结束，避免把注入快照/在途请求带进下一步
+      await restoreRealScan(page)
     }
 
     // 4b-3) fail-closed：保护状态无法判定的行必须显式标记，且不提供停止/重启入口
@@ -435,8 +546,66 @@ async function main() {
       await page.screenshot({ path: join(ARTIFACTS, 'protection-unknown-failed.png') })
       fail('保护状态无法判定：显式标记且禁止操作', e.message)
     } finally {
-      await page.unroute('**/dsh-sc/api/services/scan').catch(() => {})
-      await page.locator('[data-dsh-sc="panel"] button[aria-label="重新扫描"]').first().click().catch(() => {})
+      await restoreRealScan(page)
+    }
+
+    // 4b-4) M3：二次确认框展示完整命令（重启与停止），取消后焦点回到触发按钮
+    try {
+      const now = Date.now()
+      const restartCmd = 'node node_modules/.bin/vite --port 5173 --host 127.0.0.1 --mode development'
+      const stopCmd = 'python3 -m http.server 8000'
+      const confirmServices = [
+        {
+          id: 'confirm-restart', status: 'running', ownership: 'conversation-confirmed', confidence: 'confirmed',
+          name: 'restart-me', pid: 53001, processGroupId: 53001, parentPid: 1, commandSummary: restartCmd,
+          commandDigest: 'sha256:confirm-r', cwd: '/tmp/confirm', startedAt: now - 60_000,
+          listeners: [{ host: '127.0.0.1', port: 5173, protocol: 'tcp', url: 'http://localhost:5173' }],
+          restartable: true, protected: false, ownershipEvidence: [], fingerprint: 'sha256:cr',
+        },
+        {
+          id: 'confirm-stop', status: 'running', ownership: 'conversation-confirmed', confidence: 'confirmed',
+          name: 'stop-me', pid: 53002, processGroupId: 53002, parentPid: 1, commandSummary: stopCmd,
+          commandDigest: 'sha256:confirm-s', cwd: '/tmp/confirm', startedAt: now - 60_000,
+          listeners: [{ host: '127.0.0.1', port: 8000, protocol: 'tcp', url: 'http://localhost:8000' }],
+          restartable: false, protected: false, ownershipEvidence: [], fingerprint: 'sha256:cs',
+        },
+      ]
+      await page.route('**/dsh-sc/api/services/scan', async (route) => {
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, data: { scannedAt: Date.now(), count: confirmServices.length, services: confirmServices, partialWarnings: [], ledgerCount: 2 } }),
+        })
+      })
+      await page.locator('[data-dsh-sc="panel"] button[aria-label="重新扫描"]').first().click()
+      const restartRow = page.locator('[data-dsh-sc="row"]').filter({ hasText: 'restart-me' }).first()
+      await restartRow.waitFor({ state: 'visible', timeout: 15_000 })
+      const restartBtn = restartRow.getByRole('button', { name: '重启 restart-me', exact: true })
+      await restartBtn.click()
+      const cmdNode = restartRow.locator('[data-dsh-sc="confirm-command"]')
+      await cmdNode.waitFor({ state: 'visible', timeout: 5_000 })
+      const shown = (await cmdNode.innerText()) ?? ''
+      assert(shown.includes(restartCmd), `restart confirm must show full command, got: ${shown}`)
+      const groupLabel = await restartRow.locator('[role="group"]').first().getAttribute('aria-label')
+      assert((groupLabel ?? '').includes(restartCmd), '确认组 aria-label 应包含完整命令（读屏可核对）')
+      const confirmAudit = await contrastAudit(page)
+      assert(confirmAudit.failures.length === 0, '确认条/告警面低对比度文本: ' + JSON.stringify(confirmAudit.failures.slice(0, 6)))
+      pass('确认条文本对比度 AA（含 11px 命令）', `theme=${confirmAudit.theme} checked=${confirmAudit.checked}`)
+      await restartRow.getByRole('button', { name: '取消', exact: true }).click()
+      await page.waitForTimeout(120)
+      assert(await restartBtn.evaluate((el) => el === document.activeElement), '取消后焦点应回到触发按钮')
+
+      const stopRow = page.locator('[data-dsh-sc="row"]').filter({ hasText: 'stop-me' }).first()
+      await stopRow.getByRole('button', { name: '停止 stop-me', exact: true }).click()
+      const stopCmdNode = stopRow.locator('[data-dsh-sc="confirm-command"]')
+      await stopCmdNode.waitFor({ state: 'visible', timeout: 5_000 })
+      assert(((await stopCmdNode.innerText()) ?? '').includes(stopCmd), '停止确认框同样展示完整命令')
+      await stopRow.getByRole('button', { name: '取消', exact: true }).click()
+      pass('确认框展示完整命令（重启 / 停止）', restartCmd.slice(0, 42) + '…')
+    } catch (e) {
+      await page.screenshot({ path: join(ARTIFACTS, 'confirm-command-failed.png') }).catch(() => {})
+      fail('确认框展示完整命令（重启 / 停止）', e.message)
+    } finally {
+      await restoreRealScan(page)
     }
 
     // 4c) 视觉样例（不参与门禁）：注入五级归属的真实形状快照，截取列表 / 详情 / 确认 / 受保护组
@@ -457,9 +626,13 @@ async function main() {
         })
       })
       await page.locator('[data-dsh-sc="panel"] button[aria-label="重新扫描"]').first().click()
-      // 工作区范围：本次对话 + 工作区 + 折叠的受保护 = 3 行（other-local/unknown 只在「本机」出现）
+      // 工作区范围：本次对话 + 工作区 + 折叠的受保护 = 3 行（other-local/unknown 只在「本机」出现）。
+      // 必须等到**注入的 fixture**（vite-dev）出现再截图：真实扫描同样可能恰好 3 行，只等数量会截到旧列表。
       await page.waitForFunction(
-        () => document.querySelectorAll('[data-dsh-sc="row"]').length === 3,
+        () => {
+          const rows = [...document.querySelectorAll('[data-dsh-sc="row"]')]
+          return rows.length === 3 && rows.some((row) => (row.textContent ?? '').includes('vite-dev'))
+        },
         null,
         { timeout: 15_000 },
       )
@@ -510,7 +683,7 @@ async function main() {
       console.log('  \u25cb 视觉样例跳过：' + e.message.split('\n')[0])
       await page.screenshot({ path: join(VISUAL, 'panel-fixture-failed.png') }).catch(() => {})
     } finally {
-      await page.unroute('**/dsh-sc/api/services/scan').catch(() => {})
+      await restoreRealScan(page)
     }
 
     // 5) 标签标题芯片：必须由 title seat（ServiceConsoleTitle）渲染出 data-dsh-sc-title。
