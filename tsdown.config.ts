@@ -5,6 +5,10 @@
  * verified tsdown.config.ts: externals resolve through the loader module
  * table; CSS modules compile inline via lightningcss and inject
  * <style data-plugin-css> tags; everything else inlines.
+ *
+ * CSS 注入必须可热更新：同级插件热重挂载后旧 <style> 仍在文档里，若只在
+ * `querySelector(...) === null` 时写入，新 bundle 会跳过注入、旧 CSS 滞留到整页刷新。
+ * 因此「存在 → 仅内容不同时原地替换 textContent；不存在 → 创建并 append」。
  */
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, resolve as resolvePath } from 'node:path'
@@ -133,16 +137,24 @@ const client: UserConfig = {
         const classMap: Record<string, string> = {}
         for (const [local, exp] of Object.entries(cssExports ?? {})) classMap[local] = exp.name
         const tagId = `${ID}/${basename(fileId)}`
+        // 热更新语义：旧 <style data-plugin-css> 还在时不能跳过——内容不同就原地替换
+        // textContent（保留节点与 dataset）；不存在才创建并 append。类名 [hash]_[local]
+        // 稳定，只替换样式内容即可让新 CSS 立即生效。
         return [
           `const css = ${JSON.stringify(code.toString())};`,
           `const tagId = ${JSON.stringify(tagId)};`,
-          `if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') === null) {`,
-          `  const tag = document.createElement('style');`,
-          `  tag.dataset.plugin = ${JSON.stringify(ID)};`,
-          '  tag.dataset.pluginCss = tagId;',
-          '  tag.textContent = css;',
-          '  document.head.appendChild(tag);',
-          '}',
+          `if (typeof document !== 'undefined') {`,
+          `  const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']');`,
+          `  if (existing) {`,
+          `    if (existing.textContent !== css) existing.textContent = css;`,
+          `  } else {`,
+          `    const tag = document.createElement('style');`,
+          `    tag.dataset.plugin = ${JSON.stringify(ID)};`,
+          '    tag.dataset.pluginCss = tagId;',
+          '    tag.textContent = css;',
+          '    document.head.appendChild(tag);',
+          '  }',
+          `}`,
           `export default ${JSON.stringify(classMap)};`,
         ].join('\n')
       },

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.16.3 (2026-12-18)
+
+**0.16.3 = 客户端 CSS 注入热更新修复（无功能变更）。** 同级插件热更新后旧 `<style data-plugin-css>` 标签仍在文档里，而 `tsdown.config.ts` 的 `dsh-css-modules-inline` 只在 `document.querySelector('style[data-plugin-css=...]') === null` 时创建并写入——新 bundle 判定「已存在」直接跳过注入，CSS 改动要整页刷新才生效。类名 `[hash]_[local]` 由文件名派生且稳定，因此现象是「旧样式滞留」而非丢样式。
+
+### 修复
+
+- `tsdown.config.ts` 的 `dsh-css-modules-inline` 生成代码改为：`document.querySelector` 命中已有 `<style data-plugin-css=...>` 时，仅当 `textContent !== css` 才原地替换 `textContent`（保留原节点、`data-plugin` / `data-plugin-css` / tagId）；不存在时才创建并 `appendChild` 到 `document.head`；`document === undefined` 时仍安全跳过。
+- `lib/` 重建：`lib/client.js` 中两个 CSS 模块（`service-console.module.css` / `service-list-card.module.css`）的注入片段均切换为新语义，不再以 `querySelector(...) === null` 包裹 `textContent` 写入。
+
+### 回归测试
+
+- 新增 `test/css-hot-reload.test.mjs`（9 例，先红后绿）：
+  - 直接调用 `dsh-css-modules-inline` 的 `load()` 并执行返回代码：预置旧 `<style>` 时断言原地替换、`textContent` 等于本次构建 CSS、标签唯一、dataset/tagId 保留、仅写一次；内容相同时不重写；无标签时创建并 append；`document` 缺失不抛错。
+  - 静态断言：`lib/client.js` 不再以 `querySelector(...) === null` 包裹 `textContent` 写入，且两个 CSS 模块各有一处内容差异判断。
+  - 在带旧 `<style>` 的假 document 里执行真实 `lib/client.js` factory：两个旧标签均被原地更新、标签唯一、dataset 保留；再次热更新（内容未变）不重复写、不新增标签。
+  - 修复前红：**9 例中 5 通过 / 4 失败**（2 个旧标签替换用例 + 静态断言 + 真实产物用例）；修复并重建后 9/9 通过。
+
+### 验证
+
+- `npm run typecheck`：0 错。
+- `npm run build`：0 错，`lib/`（含 `lib/client.js`）已重建。
+- `npm test`：**206/206**（197 → 206，新增 9 例）。
+- `npm run smoke:gui`：**17/17** 通过（真实 DSH + 隔离 home + 真实浏览器；插件激活、扫描、面板对比度/语义、dock 停止等，无 console error）。
+- 版本号 0.16.2 → **0.16.3**（`package.json` / `package-lock.json`）。
+
 ## 0.16.2 (2026-12-18)
 
 **0.16.2 = 安全纵深收尾（M2/M3/M4/L8/L9/L11/M12）+ 对比度与面板语义 AA 收口。** 不新增功能面：把安全审计「上线前必须修」里本仓的 4 项（M2/M3/M4/L11）与纵深项（L8/L9）落到实现与测试，并把 M12 的平台依赖写成残余；同时修复 11px 信息文本/结果字形/链接在浅色主题的对比度、tabpanel 的 `aria-controls` 对齐与面板 `h2` 标题。
