@@ -389,13 +389,14 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
         if (res?.ok === false) {
           if (!budgetFailed) setFailureStreak((n) => n + 1)
           const code = res.error?.code ?? ''
-          setView({
+          // Keep the last good snapshot: a failed refresh must not blank the panel.
+          setView((v) => ({
             phase: 'error',
             at,
-            data: null,
+            data: v.data,
             err: trError(tr, code, res.error?.message ?? tr('status.error')),
             errCode: code === '' ? null : code,
-          })
+          }))
           return
         }
         setFailureStreak(0)

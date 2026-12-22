@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.4 (2026-12-22)
+
+**0.16.4 = UI 规范统一（无功能变更）。** UI 统一：刷新失败时保留上一份快照，不再清空面板。
+
 ## 0.16.3 (2026-12-18)
 
 **0.16.3 = 客户端 CSS 注入热更新修复（无功能变更）。** 同级插件热更新后旧 `<style data-plugin-css>` 标签仍在文档里，而 `tsdown.config.ts` 的 `dsh-css-modules-inline` 只在 `document.querySelector('style[data-plugin-css=...]') === null` 时创建并写入——新 bundle 判定「已存在」直接跳过注入，CSS 改动要整页刷新才生效。类名 `[hash]_[local]` 由文件名派生且稳定，因此现象是「旧样式滞留」而非丢样式。
