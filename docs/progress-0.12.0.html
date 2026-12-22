@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>dsh-service-console 进度图 v0.12.0</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --done: #059669;
+    --done-bg: #ecfdf5;
+    --partial: #b45309;
+    --partial-bg: #fffbeb;
+    --todo: #64748b;
+    --todo-bg: #f1f5f9;
+    --accent: #2563eb;
+    --accent-bg: #eff6ff;
+  }
+  html, body { background: #f6f7f9; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    padding: 52px 56px 40px;
+    width: 1640px;
+  }
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image: radial-gradient(#dfe3e9 1px, transparent 1px);
+    background-size: 26px 26px;
+    opacity: .55;
+  }
+  .wrap { position: relative; z-index: 1; }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 600; letter-spacing: .12em;
+    color: var(--accent); text-transform: uppercase; margin-bottom: 10px;
+  }
+  .kicker::before { content: ""; width: 22px; height: 2px; background: var(--accent); border-radius: 2px; }
+  h1 { font-size: 34px; font-weight: 700; letter-spacing: -.01em; }
+  h1 .pkg { color: var(--muted); font-weight: 500; }
+  .sub { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .sub b { color: var(--ink-2); font-weight: 600; }
+  .version-card {
+    text-align: right; flex: none;
+    background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 20px; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  }
+  .version-card .v { font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+  .version-card .v small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .version-card .t { margin-top: 3px; font-size: 12px; color: var(--muted); }
+  .version-card .badge {
+    display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 700;
+    color: var(--done); background: var(--done-bg); border: 1px solid #a7f3d0;
+    padding: 3px 9px; border-radius: 999px;
+  }
+
+  /* ---------- gates ---------- */
+  .gates {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 26px 0 30px; padding: 12px 16px;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  }
+  .gates .label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .06em; margin-right: 4px; }
+  .gate {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+    background: #f8fafc; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px;
+  }
+  .gate .ok { color: var(--done); font-weight: 800; }
+
+  /* ---------- timeline ---------- */
+  .timeline { display: flex; align-items: stretch; gap: 0; }
+  .arrow {
+    flex: none; width: 26px; display: flex; align-items: center; justify-content: center;
+    color: #94a3b8; font-size: 18px; font-weight: 700;
+  }
+  .card {
+    flex: 1 1 0; min-width: 0; position: relative;
+    background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 16px 14px;
+    box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  }
+  .card.done { border-top: 3px solid var(--done); }
+  .card.current {
+    border: 1.5px solid var(--accent);
+    border-top: 3px solid var(--accent);
+    box-shadow: 0 8px 24px rgba(37,99,235,.13);
+  }
+  .card.todo { border-top: 3px solid #cbd5e1; background: #fcfcfd; }
+  .card .ver { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .card .ver .num { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .card .ver .date { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card .name { margin-top: 3px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  .card .state {
+    display: inline-block; margin-top: 9px; font-size: 10.5px; font-weight: 700;
+    padding: 2px 8px; border-radius: 999px; letter-spacing: .04em;
+  }
+  .card.done .state { color: var(--done); background: var(--done-bg); }
+  .card.current .state { color: var(--accent); background: var(--accent-bg); }
+  .card.todo .state { color: var(--todo); background: var(--todo-bg); }
+  .card ul { list-style: none; margin-top: 11px; display: flex; flex-direction: column; gap: 7px; }
+  .card li { display: flex; gap: 7px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+  .card li code {
+    flex: none; font-family: "SF Mono", ui-monospace, Menlo, monospace;
+    font-size: 10px; font-weight: 700; color: var(--muted);
+    background: #f1f5f9; border-radius: 4px; padding: 1px 4px; margin-top: 1px;
+  }
+  .card.todo li { color: var(--muted); }
+  .card .note { margin-top: 10px; font-size: 11px; color: var(--muted); }
+
+  /* ---------- current marker ---------- */
+  .now-line { position: relative; height: 0; }
+  .now-badge {
+    position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+    white-space: nowrap; z-index: 2;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--accent); color: #fff; font-size: 11px; font-weight: 700;
+    padding: 4px 10px; border-radius: 999px; box-shadow: 0 4px 10px rgba(37,99,235,.28);
+  }
+  .now-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+
+  /* ---------- remaining ---------- */
+  .remaining { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .panel {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 16px;
+  }
+  .panel h2 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+  .panel h2 .tag {
+    font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    color: var(--partial); background: var(--partial-bg); border: 1px solid #fde68a;
+  }
+  .panel h2 .tag.gray { color: var(--todo); background: var(--todo-bg); border-color: #e2e8f0; }
+  .panel .desc { margin-top: 5px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .panel ul { list-style: none; margin-top: 13px; display: flex; flex-direction: column; gap: 9px; }
+  .panel li { display: flex; gap: 9px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+  .panel li .id {
+    flex: none; width: 34px; font-family: "SF Mono", ui-monospace, Menlo, monospace;
+    font-size: 10px; font-weight: 700; color: var(--muted); padding-top: 2px;
+  }
+  .panel li .txt b { font-weight: 600; }
+  .panel li .txt span { color: var(--muted); }
+  .panel .foot {
+    margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--line);
+    font-size: 11.5px; line-height: 1.7; color: var(--muted);
+  }
+  .panel .foot code {
+    font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 10.5px;
+    background: #f1f5f9; border-radius: 4px; padding: 1px 4px; color: var(--ink-2);
+  }
+  .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; }
+  .dot.done { background: var(--done); }
+  .dot.partial { background: var(--partial); }
+  .dot.todo { background: #cbd5e1; }
+
+  /* ---------- footer ---------- */
+  footer {
+    margin-top: 22px; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    font-size: 11.5px; color: var(--muted);
+  }
+  .legend { display: flex; gap: 18px; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+  .legend .l-done { background: var(--done); }
+  .legend .l-partial { background: var(--partial); }
+  .legend .l-todo { background: #cbd5e1; }
+  .legend .l-cur { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="kicker">Progress Map · 2026-12-02</div>
+      <h1><span class="pkg">@jiyr0119/</span>dsh-service-console</h1>
+      <div class="sub">
+        DSH 本机开发服务的发现、归属与安全生命周期面板 ·
+        路线基线 <b>v0.8.0</b> → 目标 <b>v1.0.0</b>
+      </div>
+    </div>
+    <div class="version-card">
+      <div class="v">0.12.0 <small>/ 1.0.0</small></div>
+      <div class="t">2026-11-30 发布 · npm latest</div>
+      <div class="badge">✓ 已发布</div>
+    </div>
+  </header>
+
+  <div class="gates">
+    <span class="label">当前门禁</span>
+    <span class="gate"><span class="ok">✓</span> typecheck 0 错</span>
+    <span class="gate"><span class="ok">✓</span> build 0 错</span>
+    <span class="gate"><span class="ok">✓</span> 单测 94 / 94</span>
+    <span class="gate"><span class="ok">✓</span> GUI 烟测 10 / 10</span>
+    <span class="gate" style="color:var(--partial);border-color:#fde68a;background:var(--partial-bg)">◐ 真机运行时待补</span>
+  </div>
+
+  <div class="timeline">
+    <section class="card done">
+      <div class="ver"><span class="num">v0.8.0</span><span class="date">11-28</span></div>
+      <div class="name">基线：对齐 rc.5</div>
+      <div class="state">已完成</div>
+      <ul>
+        <li><code>—</code>全量对齐 DSH 0.2.2-rc.5</li>
+        <li><code>—</code>修复 2 个静默真 bug（台账读错字段 / 锚点测 0）</li>
+        <li><code>—</code>50 个用例</li>
+      </ul>
+      <div class="note">起点：功能已闭环，UI 与运行时待加固。</div>
+    </section>
+
+    <div class="arrow">→</div>
+
+    <section class="card done">
+      <div class="ver"><span class="num">v0.9.0</span><span class="date">11-30</span></div>
+      <div class="name">UI 收口</div>
+      <div class="state">已完成</div>
+      <ul>
+        <li><code>M15</code>GUI 自动烟测（发布门禁）</li>
+        <li><code>M1</code>迁入右侧栏页面型 tab</li>
+        <li><code>M2</code>service_list 聊天卡片</li>
+        <li><code>M3</code>composer 常驻 pill</li>
+        <li><code>M4</code>采用平台 primitives</li>
+        <li><code>M5</code>无障碍 AA 基线</li>
+      </ul>
+    </section>
+
+    <div class="arrow">→</div>
+
+    <section class="card done">
+      <div class="ver"><span class="num">v0.10.0</span><span class="date">11-30</span></div>
+      <div class="name">运行时健壮性</div>
+      <div class="state">已完成</div>
+      <ul>
+        <li><code>M6</code>可取消扫描 + timeoutMs</li>
+        <li><code>M7</code>3 条机器可读命令 + 缓存</li>
+        <li><code>M8</code>Config schema 契约</li>
+        <li><code>M9</code>错误码 / HTTP 状态映射</li>
+        <li><code>M10</code>台账迁 session projection</li>
+      </ul>
+    </section>
+
+    <div class="arrow">→</div>
+
+    <section class="card done">
+      <div class="ver"><span class="num">v0.11.0</span><span class="date">11-30</span></div>
+      <div class="name">生态与可发现性</div>
+      <div class="state">已完成</div>
+      <ul>
+        <li><code>M11</code>8 种语言词典</li>
+        <li><code>M12</code>Plugin Manager 详情页</li>
+        <li><code>M13</code>使用 / 兼容 / 排障文档</li>
+        <li><code>M14</code>分发材料更新</li>
+      </ul>
+      <div class="note">M14 外部提交（awesome / market）仍待执行。</div>
+    </section>
+
+    <div class="arrow">→</div>
+
+    <section class="card current">
+      <div class="now-line"><span class="now-badge">当前进度</span></div>
+      <div class="ver"><span class="num">v0.12.0</span><span class="date">11-30</span></div>
+      <div class="name">入口收敛</div>
+      <div class="state">已发布 · 最新</div>
+      <ul>
+        <li><code>—</code>移除会话 header 常驻入口</li>
+        <li><code>—</code>侧栏 Start 卡片入口</li>
+        <li><code>—</code>⌘⇧S / Ctrl+Shift+S</li>
+        <li><code>—</code>GUI 门禁扩到 10 条路径</li>
+      </ul>
+      <div class="note">下一步：1.0.0 稳定契约。</div>
+    </section>
+
+    <div class="arrow" style="color:#cbd5e1">→</div>
+
+    <section class="card todo">
+      <div class="ver"><span class="num">v1.0.0</span><span class="date">目标</span></div>
+      <div class="name">稳定契约</div>
+      <div class="state">未开始</div>
+      <ul>
+        <li><code>M16</code>兼容矩阵 CI + 烟测入 Actions</li>
+        <li><code>M17</code>API / schema 版本化</li>
+        <li><code>M18</code>Windows 支持</li>
+        <li><code>M19</code>安全复审</li>
+      </ul>
+      <div class="note">4 个里程碑，全部未动工。</div>
+    </section>
+  </div>
+
+  <div class="remaining">
+    <section class="panel">
+      <h2>1.0.0 必做门禁 <span class="tag">未开始 · 4 项</span></h2>
+      <div class="desc">功能面已闭环，剩下的是「跨平台 + 契约稳定 + 安全」的工程性收口。</div>
+      <ul>
+        <li><span class="dot todo"></span><span class="id">M16</span><span class="txt"><b>兼容矩阵 CI</b> — Node 24 × {macOS, Linux} × DSH {rc.5, 下一个 rc}；<span>把 npm run smoke:gui 接进 GitHub Actions（当前只有发布 workflow）。</span></span></li>
+        <li><span class="dot todo"></span><span class="id">M17</span><span class="txt"><b>API 稳定性</b> — 路由 / 工具 / 配置 schema 版本化，<span>破坏性变更走 minor + 迁移说明。</span></span></li>
+        <li><span class="dot todo"></span><span class="id">M18</span><span class="txt"><b>Windows 支持</b> — Get-NetTCPConnection / PowerShell 实现 <span>+ Win 平台 CI；已拍板进 1.0 范围。</span></span></li>
+        <li><span class="dot todo"></span><span class="id">M19</span><span class="txt"><b>安全复审</b> — 路由鉴权（loopback 已完成）、<span>shellQuote 全路径、配置文件写入权限。</span></span></li>
+      </ul>
+      <div class="foot">评审记录在案的小项：<code>M8</code> 的 <code>.volatile()</code> + <code>configEditor.edit</code> 写入路径 · <code>M9</code> 的 <code>HarnessError</code> 结构化工具错误 · <code>M7</code> 的 500 服务扫描耗时实测。</div>
+    </section>
+
+    <section class="panel">
+      <h2>遗留验证与收尾 <span class="tag gray">证据缺口 · 7 项</span></h2>
+      <div class="desc">这些功能代码已实现并通过单测，但缺「真实运行时」证据；不阻塞发版，阻塞 1.0 信心。</div>
+      <ul>
+        <li><span class="dot partial"></span><span class="id">M2/M3</span><span class="txt"><b>聊天卡片 &amp; composer pill</b> — 隔离 home 无模型凭据，<span>真实 toolview 渲染 / 计数未验。</span></span></li>
+        <li><span class="dot partial"></span><span class="id">M10</span><span class="txt"><b>projection 真机重启 / fork</b> — <span>归属继承只有纯 reducer 单测。</span></span></li>
+        <li><span class="dot partial"></span><span class="id">M12</span><span class="txt"><b>详情页渲染</b> — Plugin Manager 内的实际观感与明暗主题。</span></li>
+        <li><span class="dot partial"></span><span class="id">M5</span><span class="txt"><b>axe 无障碍审计</b> — AA 基线已过，<span>自动审计待补。</span></span></li>
+        <li><span class="dot partial"></span><span class="id">M7</span><span class="txt"><b>超大列表虚拟滚动</b> — <span>&gt;200 服务场景；缓存已做。</span></span></li>
+        <li><span class="dot todo"></span><span class="id">M14</span><span class="txt"><b>外部提交</b> — awesome-dsh-plugin / dsh-market。</span></li>
+        <li><span class="dot todo"></span><span class="id">—</span><span class="txt"><b>Linux Web 快捷键</b> — 平台规则限制，<span>默认不绑定，需真机确认提示。</span></span></li>
+      </ul>
+    </section>
+  </div>
+
+  <footer>
+    <div class="legend">
+      <span><i class="l-done"></i>已完成 / 已发布</span>
+      <span><i class="l-cur"></i>当前版本</span>
+      <span><i class="l-partial"></i>已实现 · 待真机验证</span>
+      <span><i class="l-todo"></i>未开始</span>
+    </div>
+    <div>来源：ROADMAP.zh.md · CHANGELOG.md · v0.12.0 tag（4cb94f5）</div>
+  </footer>
+
+</div>
+</body>
+</html>
