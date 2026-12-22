@@ -17,6 +17,7 @@ export const ES_DICT = {
   'status.scannedAt': 'Escaneado a las {time}',
   'status.lastScan': 'Última exploración',
   'status.error': 'La exploración falló',
+  'status.staleHint': 'La última actualización falló; se muestra el resultado anterior',
   'status.loading': 'Cargando…',
   'shortcut.noSession': 'Abre una sesión primero',
   'status.rpcError': 'La API local no responde',

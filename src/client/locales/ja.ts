@@ -21,6 +21,7 @@ export const JA_DICT = {
   'status.scannedAt': '{time} にスキャン',
   'status.lastScan': '最終スキャン',
   'status.error': 'スキャンに失敗しました',
+  'status.staleHint': '前回の更新に失敗しました。以前の結果を表示しています',
   'status.loading': '読み込み中…',
   'shortcut.noSession': '先にセッションを開いてください',
   'status.rpcError': 'ローカル API が応答しません',

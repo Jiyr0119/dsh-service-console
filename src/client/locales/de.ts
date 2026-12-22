@@ -17,6 +17,7 @@ export const DE_DICT = {
   'status.scannedAt': 'Gescannt {time}',
   'status.lastScan': 'Letzter Scan',
   'status.error': 'Scan fehlgeschlagen',
+  'status.staleHint': 'Letzte Aktualisierung fehlgeschlagen; vorheriges Ergebnis wird angezeigt',
   'status.loading': 'Lädt…',
   'shortcut.noSession': 'Zuerst einen Chat öffnen',
   'status.rpcError': 'Lokale API antwortet nicht',

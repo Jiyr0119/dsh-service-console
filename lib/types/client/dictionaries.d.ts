@@ -18,6 +18,7 @@ export declare const ZH_DICT: {
     'status.scannedAt': string;
     'status.lastScan': string;
     'status.error': string;
+    'status.staleHint': string;
     'status.loading': string;
     'shortcut.noSession': string;
     'status.rpcError': string;
@@ -144,6 +145,7 @@ export declare const EN_DICT: {
     'status.scannedAt': string;
     'status.lastScan': string;
     'status.error': string;
+    'status.staleHint': string;
     'status.loading': string;
     'shortcut.noSession': string;
     'status.rpcError': string;

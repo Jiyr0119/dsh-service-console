@@ -21,6 +21,11 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(128,128,128,.6));
 }
 
+.title {
+  flex: none; margin: 0; padding: 10px 12px 0;
+  font-size: 13px; font-weight: 600;
+  color: var(--dsw-alias-label-primary, #e8e8e8);
+}
 .head {
   display: flex; align-items: center; gap: 6px; flex: none;
   padding: 10px 12px 4px;

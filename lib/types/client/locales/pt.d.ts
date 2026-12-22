@@ -11,6 +11,7 @@ export declare const PT_DICT: {
     'status.scannedAt': string;
     'status.lastScan': string;
     'status.error': string;
+    'status.staleHint': string;
     'status.loading': string;
     'shortcut.noSession': string;
     'status.rpcError': string;

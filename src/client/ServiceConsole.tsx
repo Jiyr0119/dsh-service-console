@@ -519,7 +519,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
       data-dsh-sc="panel"
       data-dsh-sc-phase={view.phase}
       data-dsh-sc-session={sessionId}>
-      <h2 className={styles.srOnly}>{tr('panel.title')}</h2>
+      <h2 className={styles.title}>{tr('panel.title')}</h2>
       {toast ? (
         <Toast key={toast.seq} text={toast.text} tone={toast.tone} onDone={() => setToast(null)} />
       ) : null}
@@ -582,6 +582,7 @@ export function ServiceConsoleTab({ t, sessionId, visible }: ConsoleTabProps): R
               {view.phase === 'timeout' ? tr('err.SCAN_TIMEOUT') : view.err}
             </div>
             {errorHint === '' ? null : <div className={styles.errorHint}>{errorHint}</div>}
+            {view.data === null ? null : <div className={styles.errorHint}>{tr('status.staleHint')}</div>}
           </div>
           <Button variant="outline" size="sm" onClick={scan}>{tr('action.retry')}</Button>
         </div>
