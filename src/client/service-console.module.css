@@ -441,6 +441,36 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- Star 引导（设置页底部；复用 star.ask / star.cta 词典） ---- */
+.starSection {
+  /* 链接蓝：与 .console 的 --dsh-sc-link 同一自适应混色；浅色白底 ≥6:1，深色更亮 */
+  --dsh-sc-link: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 70%, var(--dsw-alias-label-primary, #e8e8e8));
+  margin-top: 12px; padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.16));
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1, rgba(255,255,255,.02));
+}
+.starRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.starInfo { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.starLabel {
+  font-size: 12.5px; line-height: 1.5;
+  color: var(--dsw-alias-label-primary, #e8e8e8);
+  overflow-wrap: anywhere;
+}
+.starLink {
+  flex: none; max-width: 100%;
+  font-size: 12px; line-height: 1.6;
+  color: var(--dsh-sc-link, #375dad);
+  text-decoration: underline; text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  border-radius: 3px;
+}
+.starLink:hover { text-decoration-thickness: 2px; }
+.starLink:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline-offset: 2px;
+}
+
 /* =====================================================================
    焦点可见性（键盘）
    ===================================================================== */

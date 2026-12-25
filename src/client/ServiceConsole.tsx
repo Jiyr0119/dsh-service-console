@@ -285,6 +285,19 @@ export function ServiceConsoleSettings({ t, onSaved }: SettingsProps & { t: Cons
         </Button>
       </div>
       <p className={styles.setNote}>{tr('settings.note')}</p>
+      {/* Star 引导：纯外链，无网络副作用；复用既有 8 语言 star.ask / star.cta 词典 */}
+      <div className={styles.starSection} data-dsh-sc="star">
+        <div className={styles.starRow}>
+          <div className={styles.starInfo}>
+            <div className={styles.starLabel}>{tr('star.ask')}</div>
+          </div>
+          <a className={styles.starLink}
+            href="https://github.com/Jiyr0119/dsh-service-console"
+            target="_blank" rel="noreferrer">
+            {tr('star.cta')}
+          </a>
+        </div>
+      </div>
     </div>
   )
 }

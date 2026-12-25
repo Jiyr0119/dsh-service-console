@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.16.8 (2026-12-25)
+
+**恢复设置页底部的 Star 引导（纯前端外链）。** 0.15.0 重建设置页时移除了 Star 区块，本次把 0.3.2 引入的「给一颗 Star」引导恢复到 `ServiceConsoleSettings` 底部（`settings.note` 之后）：一行本地化 `star.ask` 提示 + 一个普通 `<a>` CTA（`star.cta`），指向本仓库 GitHub 主页，`target="_blank"`、`rel="noreferrer"`。复用既有的 8 语言 `star.ask` / `star.cta` 词典，**不改任何文案**；不新增依赖，不改 `@deepseek-ai/*` 版本，不改 Host 路由、工具 schema 或配置字段；README / README.zh 顶部既有 Star CTA 保持原样。
+
+### UI
+
+- 设置页底部新增 Star 块（`starSection` / `starRow` / `starInfo` / `starLabel` / `starLink`），带 `data-dsh-sc="star"` 稳定测试钩子。沿用设置页卡片的边框 / 背景 / 字号 token；链接蓝复用 `.console` 同一套 `--dsh-sc-link` 自适应混色（`business-primary` 70% + `label-primary` 30%，浅色白底 ≥6:1、深色更亮），不使用 `business-primary` 原色（12px 浅色白底仅 4.23:1，不过 AA）。
+- 窄宽度可换行：`.starRow` 允许 `flex-wrap`，提示与长文案 `overflow-wrap: anywhere`，链接不设 `white-space: nowrap`，不横向溢出。
+- 链接有 `:focus-visible` 2px 可见轮廓（`outline-offset: 2px`）；纯外链，无 `onClick` / 网络请求 / 文件写入 / 插件 Remote。
+
+### 测试
+
+- 新增 `test/star-cta.test.mjs`（8 例）：用真实 `lib/client.js` factory + 捕获 `settings.section` 注册 + 仓库已有 `react-dom/server` 渲染「配置已加载」的设置页，断言 Star 块位于 `settings.note` 之后与页面末尾、CTA 的 `href` / `target="_blank"` / `rel="noreferrer"` 与无内联事件、8 语言分别渲染本地化 `star.ask` / `star.cta` 且不回显键名、既有 8 语言文案不漂移、源码无网络副作用、CSS 走设计 token / 可换行 / 有 `:focus-visible`、构建产物内联同一套样式与链接。
+
+### 验证
+
+- `pnpm run build`：0 错，`lib/client.js` 重建（tracked 产物与源码一致）。
+- `pnpm run typecheck`：0 错。
+- `pnpm test`：**214/214**（206 → 214，新增 8 例）。
+- 版本号 0.16.7 → **0.16.8**（`package.json`）。
+
 ## 0.16.7 (2026-12-25)
 
 **适配 DSH 0.3.0-rc.5（适配最新 RC）。** 14 个 `@deepseek-ai/dsh-*` 平台 devDependencies 由 `^0.3.0-rc.4` 升到 `^0.3.0-rc.5`，精确 peer `@deepseek-ai/dsh-tools` 同步为 `0.3.0-rc.5`；`@deepseek-ai/cordis` 在 package.json 中保持不变（dev/peer 均 `~4.2.0`），因 rc.5 各包统一要求 peer `~4.2.1`，lock 将已安装版本由 4.2.0 解析到 4.2.1（两版代码与类型完全相同，仅 peer 范围变化；`~4.2.0` 同时兼容 rc.1 的 4.2.0 与 rc.5 的 4.2.1）。`engines.dsh` 保持 `^0.3.0-rc.1` 不变，经 semver 核对接受 `0.3.0-rc.5`。
