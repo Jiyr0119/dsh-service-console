@@ -54,7 +54,7 @@ dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 
 > 注意：插件被 dsh-market/awesome 收录 ≠ 浏览器自动出现 UI。本包同时提供 Host 路由与浏览器 bundle，`dsh plugin add` 后面板即可用。支持 macOS / Linux；Windows 暂不支持。
 
-要求 DSH `^0.3.0-rc.1`（见 `engines.dsh`；即 `0.3.0` 这条线，含 `rc.2`/`rc.3` 与正式版）与 Node.js `>=24.22.3`。
+要求 DSH `^0.3.0-rc.1`（见 `engines.dsh`；即 `0.3.0` 这条线，含 `rc.1` 起所有 `0.3.0-rc.*` 至 `rc.5` 与正式版）与 Node.js `>=24.22.3`。
 
 > 从 0.13.x 升级？那一版面向 `0.2.2-rc.5`。本次适配的变更见 [docs/0.3.0-rc-upgrade.zh.md](./docs/0.3.0-rc-upgrade.zh.md)。
 
@@ -62,7 +62,7 @@ dsh plugin --profile web add -w @jiyr0119/dsh-service-console@latest
 
 ![DSH 0.3.0-rc.3 中运行的「服务控制台」v0.16.2 真实面板（中文界面）](./assets/service-console-panel-0.16.2.png)
 
-当前构建的实拍：**DSH 0.3.0-rc.3** web、隔离 profile、`@jiyr0119/dsh-service-console` **v0.16.2**
+0.16.2 版本的实拍：**DSH 0.3.0-rc.3** web、隔离 profile、`@jiyr0119/dsh-service-console` **v0.16.2**
 （0.x.2 构建）、**中文界面**。1280×800 深色主题整页截图，右侧栏打开「服务控制台」标签页、范围选中
 「当前工作区」：扫描摘要「3 项服务」（扫描于 `10:14:27`），以及折叠的「受保护」分组（3 项受保护服务）。
 左下角的标注写着插件名与版本；面板随 DSH 的界面语言切换。

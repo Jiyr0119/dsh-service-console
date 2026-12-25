@@ -54,7 +54,7 @@ The conversation header no longer carries a permanent entry: it shares that row 
 
 > Note: a plugin being listed in dsh-market/awesome does not mean its UI auto-appears — this package ships both Host routes and a browser bundle, so after `dsh plugin add` the panel is present. Works on macOS / Linux; Windows is not supported yet.
 
-Requires DSH `^0.3.0-rc.1` (declared as `engines.dsh`; the `0.3.0` line, including `rc.2`/`rc.3` and the final release) and Node.js `>=24.22.3`.
+Requires DSH `^0.3.0-rc.1` (declared as `engines.dsh`; the `0.3.0` line, including every `0.3.0-rc.*` through `rc.5` and the final release) and Node.js `>=24.22.3`.
 
 > Upgrading from 0.13.x? That release targeted the `0.2.2-rc.5` line. See [docs/0.3.0-rc-upgrade.zh.md](./docs/0.3.0-rc-upgrade.zh.md) for what changed.
 
@@ -62,7 +62,7 @@ Requires DSH `^0.3.0-rc.1` (declared as `engines.dsh`; the `0.3.0` line, includi
 
 ![Service Console v0.16.2 live panel running in DSH 0.3.0-rc.3 (Chinese UI)](./assets/service-console-panel-0.16.2.png)
 
-A real capture of the current build: **DSH 0.3.0-rc.3** web in an isolated profile, running
+A real capture from the 0.16.2 release: **DSH 0.3.0-rc.3** web in an isolated profile, running
 `@jiyr0119/dsh-service-console` **v0.16.2** (the 0.x.2 build) with the **Chinese UI**. This
 1280×800 dark-theme capture shows the `服务控制台` tab in the right sidebar, scoped to
 `当前工作区`: the scan summary (`3 项服务`, scanned at `10:14:27`) and the collapsed `受保护`

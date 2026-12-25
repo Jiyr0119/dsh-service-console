@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.7 (2026-12-25)
+
+**适配 DSH 0.3.0-rc.5（适配最新 RC）。** 14 个 `@deepseek-ai/dsh-*` 平台 devDependencies 由 `^0.3.0-rc.4` 升到 `^0.3.0-rc.5`，精确 peer `@deepseek-ai/dsh-tools` 同步为 `0.3.0-rc.5`；`@deepseek-ai/cordis` 在 package.json 中保持不变（dev/peer 均 `~4.2.0`），因 rc.5 各包统一要求 peer `~4.2.1`，lock 将已安装版本由 4.2.0 解析到 4.2.1（两版代码与类型完全相同，仅 peer 范围变化；`~4.2.0` 同时兼容 rc.1 的 4.2.0 与 rc.5 的 4.2.1）。`engines.dsh` 保持 `^0.3.0-rc.1` 不变，经 semver 核对接受 `0.3.0-rc.5`。
+
+**rc.4→rc.5 变更面核对（实际发布包对比）：** 14 个直接平台依赖中只有 `dsh-client-ui-tool` 有运行时改动——终端卡片适配 pwsh 省略 `description` 及 `[still running after …; moved to background job …]` 后台状态标记（对应官方发布说明的 pwsh 参数兼容与后台状态显示），`dsh-client-ui-settings-general` 仅内嵌版本号变化；其余包仅版本号/依赖版本变化。插件使用的 slot 注册（右侧栏 tab、设置页、`tool.call.toolview`、`conversation.input.dock`）、`ToolCallViewProps`、`sidebarRight`/`sidebarRightTabs`、`shortcuts.register`、`webServer.register`、`tools/result`、`sessionProjections.register`、`defineTool`/`ctx.tools.register` 均无接口变化；未使用 Typert Remote / API Gateway 面，无需改 `src/`。
+
+**验证（Node 24.22.3、pnpm 11.28.5，实际安装 rc.5）：** 清空 `node_modules` 后 `pnpm install --frozen-lockfile` 通过（`node_modules` 与 lock 中无 rc.4 残留）；`build` 0 错，`lib/client.js` 重建（对比 HEAD：仅 132 条 CSS Module 类名映射键顺序变化，条目集合与非映射内容逐字节一致，无语义差异）；`typecheck` 0 错；`pnpm test` **206/206**；`pnpm peers check` 无问题。未在 rc.5 真机运行 `smoke:gui`（本机桌面/CLI 仍为 rc.3，本轮不改/不重启 DSH）。
+
 ## 0.16.6 (2026-12-22)
 
 **适配 DSH 0.3.0-rc.4（适配最新 RC）。** 平台 devDependencies 升到 DSH 0.3.0-rc.4；测试与类型检查通过。
