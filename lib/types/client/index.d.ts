@@ -31,7 +31,8 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
 /**
  * 客户端 ctx：**不再**把 `timer` 声明成静态服务依赖。
  * 静态 `inject: ['timer', …]` 会让没有 timer provider 的组合把整个插件永远卡在
- * PENDING（面板/设置页静默消失，比崩溃更难查）；改为 apply 里可选 `ctx.get('timer')`。
+ * PENDING（面板/设置页静默消失，比崩溃更难查）；改为 apply 里可选读取：
+ * 0.4 起 timer 服务键迁到 `std:timer`，优先读它，同时保留旧 `timer` 键与全局兜底。
  */
 type ClientContext = Context;
 declare const _default: {

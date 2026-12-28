@@ -19,7 +19,7 @@ const ID = '@jiyr0119/dsh-service-console'
 
 /**
  * Module-table externals — specifiers a client bundle may leave external in
- * DSH 0.3.0-rc. Two sources back them:
+ * DSH 0.4.0-rc.1. Two sources back them:
  *
  * - shell-provided statics (`react` family, `@deepseek-ai/cordis`, `zod`,
  *   `@tanstack/react-virtual`, `@deepseek-ai/dsh-client-store`); since
@@ -78,6 +78,7 @@ const nodeLib: UserConfig = {
     'src/host/service-registry.ts',
     'src/host/snapshot-cache.ts',
     'src/host/service-tool.ts',
+    'src/host/workspaces.ts',
   ],
   outDir: 'lib',
   format: ['esm'],

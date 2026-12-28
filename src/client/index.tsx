@@ -87,7 +87,8 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
 /**
  * 客户端 ctx：**不再**把 `timer` 声明成静态服务依赖。
  * 静态 `inject: ['timer', …]` 会让没有 timer provider 的组合把整个插件永远卡在
- * PENDING（面板/设置页静默消失，比崩溃更难查）；改为 apply 里可选 `ctx.get('timer')`。
+ * PENDING（面板/设置页静默消失，比崩溃更难查）；改为 apply 里可选读取：
+ * 0.4 起 timer 服务键迁到 `std:timer`，优先读它，同时保留旧 `timer` 键与全局兜底。
  */
 type ClientContext = Context
 
@@ -153,16 +154,17 @@ function ServiceConsoleTitle({ t }: TabTitleProps): ReactNode {
 }
 
 export default {
-  // 注意：`timer` **刻意不在静态 inject 里**。它是可选能力（cordis-plugin-timer
+  // 注意：`timer` / `std:timer` **刻意不在静态 inject 里**。它是可选能力（cordis-plugin-timer
   // 的 host 服务，客户端组合不保证有 provider）：静态声明会让插件在缺它的组合里
   // 永远 PENDING、全部 UI 静默消失。apply 里可选获取，拿不到就用浏览器全局定时器。
   inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs'],
   apply(ctx: ClientContext) {
     // 平台 timer 是可选依赖：拿到就用（回调归属调用方 fiber），拿不到退回全局定时器，
     // 保证面板的扫描预算/轮询与会话 dock 的轮询在任意组合里都能工作。
+    // DSH 0.4 的服务键是 `std:timer`；旧键 `timer` 仅作为兼容回退（0.3 组合/测试替身）。
     let platformTimer: ClientTimer | undefined
     try {
-      platformTimer = ctx.get('timer') as ClientTimer | undefined
+      platformTimer = (ctx.get('std:timer') ?? ctx.get('timer')) as ClientTimer | undefined
     } catch {
       platformTimer = undefined
     }

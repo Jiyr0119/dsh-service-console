@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.16.9 (2026-12-28)
+
+**适配 DSH 0.4.0-rc.1（适配最新 RC）。** 版本 0.16.8 → 0.16.9；`engines.dsh` `^0.3.0-rc.1` → `^0.4.0-rc.1`；`@deepseek-ai/cordis` dev/peer `~4.2.0` → `~4.3.0`；14 个 `@deepseek-ai/dsh-*` devDependencies 与精确 peer `@deepseek-ai/dsh-tools` 升到 `0.4.0-rc.1`（保留原 `^` / 精确风格）；`@deepseek-ai/schemastery` 随 0.4 基线 `~3.20.0` → `~3.21.0`；`pnpm-lock.yaml` 重算。历史遗留的 `package-lock.json` 未修改。
+
+### 0.4 破坏面与迁移
+
+- **Timer 服务键迁到 `std:timer`**（`v0.4.0-alpha.2/cordis-std-timer`）：Host `src/index.ts` 的 `inject` `['timer', 'webServer']` → `['std:timer', 'webServer']`，改为 `ctx.get('std:timer')` 读取（缺失时明确抛错，不再读取已移除的 `ctx.timer`）；客户端 `src/client/index.tsx` 优先 `ctx.get('std:timer')`、保留旧 `timer` 键回退，并在两者皆无时使用浏览器全局定时器兜底。
+- **Workspace 不再带 `path`**（`v0.4.0-alpha.1/workspace-environment`）：新增 `src/host/workspaces.ts`，按 `ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)` 生成内部 `{ id, path, title }` 快照（`mainDirectory` 保持 `this` 绑定）。单个工作区环境缺失/解析失败只跳过该工作区，注册表/环境存储缺失或 `list()` 异常安全降级为空；`workspace-inferred` 归属与证据文案保持可用。`src/index.ts` 每次扫描读取注册表，允许其晚于本插件就绪。
+- **关联服务键 `:` 化**（`v0.4.0-alpha.1/cordis-associate-colon`）：全仓检索无 `remote.<namespace>` / `connection.authentication` / `uiSession.*` 键；插件不使用 Remote / Typert / 关联子服务，无需迁移。
+- **客户端命令与输入触发组合**（`v0.4.0-alpha.2/client-commands`、`v0.4.0-alpha.2/input-trigger`）：插件不挂载 `ui-commands` / `ui-input-trigger`、不调用 `ctx.commandUi` / `inputTriggers`，`cordis.patch.yml` 仍只插入自身一行；标准 Web 组合（`@deepseek-ai/dsh-web-app@0.4.0-rc.1` 的 `cordis.patch.yml`）已按 `input-trigger → ui-input-trigger → client-commands → ui-commands` 排列，**未新建组合**。`dsh.client.inject` 的 11 个 owner 包均在 0.4 标准 Web 组合中。
+- **其他 0.4 破坏面审计**：
+  - `ctx.on()` / `ctx.once()` 布尔 `prepend`（`cordis-event-options`）：唯一的 `ctx.on('tools/result', …)` 为两参监听，无布尔第三参；无 `ctx.once`。
+  - `JobRegistry.detach()` / `'detached'` 事件（`job-registry-detach`）：未依赖 `@deepseek-ai/dsh-jobs`，`lifecycle.ts` 的 `detached` 是 Node `spawn` 选项，与 jobs 无关。
+  - `workspace.rename` / `workspace/follow` / `IWorkspaces` / 目录选择器（`workspace-identity-by-id`、`workspace-client-environments`）：未使用；Host 只读 `workspaceRegistry.list()` 与 `environments.mainDirectory`。
+  - `workspace/session-stop` 多会话请求（`workspace-session-stop-session-ids`）：未监听。
+  - 其余 `v0.4.0-alpha.1` / `alpha.2` / `alpha.3` 指南（`agentCarrier`、`ctx.agentLoop.create`、forge 子服务、workspaceFiles/officeKit、PTC executionMode、session search、subagent fork、auxiliary model、LLM 类型映射声明、`transcript-width-variables` 等）均不适用：插件未使用这些面；`--dsh-composer-*` 仅用于 composer 停靠区（引导明确不受正文宽度变量影响）；`tools/result`、`tool/ptc-dispatch*`、`sessionProjections` 与 `sessions` 在 0.4 仍在，`register` 仍返回 `Promise<ProjectionHandle>`。
+
+### 测试
+
+- 新增 `test/workspaces.test.mjs`（4 例）：0.4 工作区快照映射并与 `classifyOwnership` 联动（验证 `mainDirectory` 的 `this` 绑定）、单环境失败隔离、异常注册表/旧 `path` shape 安全降级，以及**真实 `lsof` + 临时 HTTP 服务**的 Host 扫描路由集成测试（断言进程被标为 `workspace-inferred`，且按 `defaultEnvironmentId` 调用 `mainDirectory`）。
+- 扩展 `test/hot-reload.test.mjs`（+2 例）：断言 Host `inject` 含 `std:timer` 且不含 `timer`、apply 只经 `ctx.get('std:timer')` 读取；并用真实 `@deepseek-ai/cordis@4.3.0` 验证「仅旧 `timer` 键 → 插件保持 PENDING、不注册路由；提供 `std:timer` → 注册 6 条路由，dispose 后注销」。
+- 更新 `test/client-slots.test.mjs`：timer 用例覆盖 0.4 `std:timer` 优先（旧 `timer` 键即使抛错也不读取）、仅旧 `timer` 时回退、两者皆无时仍完成全部注册；fake ctx 不再暴露 `ctx.timer`。
+- 新增 `test/release-baseline.test.mjs`（4 例）：锁定 0.16.9 / `engines.dsh` / cordis / dsh-* / schemastery 基线、CHANGELOG 顶部、README / README.zh / 兼容矩阵同步，以及 `cordis.patch.yml` 不接管 `client-commands` / `input-trigger` 组合。
+- 更新 Host 测试假 ctx（`test/hot-reload.test.mjs`、`test/api-hardening.test.mjs`）提供 `std:timer`。
+
+### 验证
+
+- `pnpm install --registry=https://registry.npmmirror.com`：通过；实际安装 `@deepseek-ai/cordis@4.3.0`、`@deepseek-ai/dsh-*@0.4.0-rc.1`、`@deepseek-ai/schemastery@3.21.0`，`pnpm-lock.yaml` 已更新。
+- `pnpm typecheck`：0 错。
+- `pnpm test`：**224/224**（214 → 224，新增 10 例；含真实 `lsof` 集成用例）。
+- `pnpm build`：0 错；`lib/` 已重建（新增 `lib/host/workspaces.js`，Host 入口与客户端 bundle 随之更新）。
+- `git diff --check`：无输出；`git status --short` 仅含预期文件。
+- **验证边界**：已在隔离的 DSH 0.4.0-rc.1 测试 profile 中完成插件装载验证（`listBundles`/`listPlugins` 显示 `enabled` + `fiberPhase: active`）；未运行 `smoke:gui`、完整浏览器点击回归，也未在真实 0.4 工作区存储上运行（工作区注册表集成使用 0.4 形状桩 + 真实 `lsof`）。
+
 ## 0.16.8 (2026-12-25)
 
 **恢复设置页底部的 Star 引导（纯前端外链）。** 0.15.0 重建设置页时移除了 Star 区块，本次把 0.3.2 引入的「给一颗 Star」引导恢复到 `ServiceConsoleSettings` 底部（`settings.note` 之后）：一行本地化 `star.ask` 提示 + 一个普通 `<a>` CTA（`star.cta`），指向本仓库 GitHub 主页，`target="_blank"`、`rel="noreferrer"`。复用既有的 8 语言 `star.ask` / `star.cta` 词典，**不改任何文案**；不新增依赖，不改 `@deepseek-ai/*` 版本，不改 Host 路由、工具 schema 或配置字段；README / README.zh 顶部既有 Star CTA 保持原样。

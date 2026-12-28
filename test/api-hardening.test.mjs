@@ -7,10 +7,11 @@ const host = await import('../lib/index.js')
 const { MAX_REQUEST_BODY_BYTES, isLoopbackCaller } = host
 
 function makeCtx(state, services = {}) {
+  const stdTimer = services['std:timer'] ?? { timeout: async () => undefined }
   return {
-    timer: { timeout: async () => undefined, timeout2: () => () => undefined },
     get(name) {
       if (name === 'tools') return undefined
+      if (name === 'std:timer') return stdTimer
       if (name in services) return services[name]
       return undefined
     },

@@ -61,12 +61,16 @@ test('bindTranslator：bind 失败时降级为原样键（不炸 UI）', () => {
 })
 
 // ---------- host 双装载 ----------
-function makeCtx(state) {
+function makeCtx(state, options = {}) {
+  const gets = options.gets ?? []
+  const stdTimer = options.stdTimer ?? { timeout: async () => {} }
   const ctx = {
-    timer: { timeout: async () => {}, timeout2: () => () => {} },
     on() {},
     get(name) {
+      gets.push(name)
+      if (name === 'std:timer') return stdTimer
       if (name === 'tools') return state.tools
+      if (name === 'workspaceRegistry') return state.workspaceRegistry
       return undefined
     },
     // M10 用 ctx.inject 等 projection 服务；假 ctx 里视为「不存在」，退回内存台账
@@ -90,6 +94,10 @@ function makeCtx(state) {
       },
     },
   }
+  // DSH 0.4 已移除 ctx.timer：读取旧属性必须失败，防止迁移回退。
+  Object.defineProperty(ctx, 'timer', {
+    get() { throw new Error('ctx.timer removed in DSH 0.4; read std:timer through ctx.get') },
+  })
   return ctx
 }
 
@@ -124,6 +132,49 @@ test('host 双装载 + tools：service_list 重复注册被跳过', () => {
   apply(makeCtx(state))
   apply(makeCtx(state))
   assert.deepEqual(registered, ['service_list'], '工具只注册一次')
+})
+
+test('host 0.4 timer 迁移：inject 使用 std:timer，apply 只通过 ctx.get 读取 std:timer', () => {
+  assert.equal(host.default.inject.includes('std:timer'), true, 'inject 必须声明 std:timer')
+  assert.equal(host.default.inject.includes('timer'), false, '旧 timer 服务键不得再出现')
+  const gets = []
+  const state = { routes: new Map(), effects: [], tools: undefined }
+  assert.doesNotThrow(() => host.default.apply(makeCtx(state, { gets })))
+  assert.ok(gets.includes('std:timer'), 'apply 必须读取 std:timer')
+  assert.equal(gets.includes('timer'), false, 'apply 不得读取旧 timer 键')
+})
+
+test('host 0.4 真实 cordis 接线：std:timer 就绪才激活；仅旧 timer 键不激活', async () => {
+  const { Context } = await import('@deepseek-ai/cordis')
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const makeWebServer = (routes) => ({
+    port: 6555,
+    register(route) {
+      routes.set(route.path, route)
+      return () => { routes.delete(route.path) }
+    },
+  })
+
+  // 只有旧 `timer` 服务：注入 `std:timer` 的插件必须保持 PENDING、不注册任何路由。
+  const legacyRoutes = new Map()
+  const legacyRoot = new Context()
+  legacyRoot.provide('webServer', makeWebServer(legacyRoutes))
+  legacyRoot.provide('timer', { timeout: async () => {} })
+  const legacyFiber = legacyRoot.plugin(host.default)
+  await sleep(30)
+  assert.equal(legacyRoutes.size, 0, '仅旧 timer 键时插件不得激活')
+  await legacyFiber.dispose()
+
+  // 提供 std:timer：插件激活并注册全部路由；dispose 后路由被注销。
+  const routes = new Map()
+  const root = new Context()
+  root.provide('webServer', makeWebServer(routes))
+  root.provide('std:timer', { timeout: async () => {} })
+  const fiber = root.plugin(host.default)
+  await sleep(30)
+  assert.equal(routes.size, 6, 'std:timer + webServer 就绪后应注册 6 条路由')
+  await fiber.dispose()
+  assert.equal(routes.size, 0, 'dispose 后路由应注销')
 })
 
 // ---------- P0-5 loopback 守卫（变更类路由拒绝非本机来源） ----------

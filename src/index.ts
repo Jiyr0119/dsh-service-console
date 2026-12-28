@@ -15,19 +15,15 @@ import { LruSet } from './host/lru-set'
 import { RateLimiter } from './host/rate-limit'
 import { resolveSessionContext } from './host/session-context'
 import type { SessionsLike } from './host/session-context'
+import { snapshotWorkspaces } from './host/workspaces'
+import type { WorkspaceRegistryLike } from './host/workspaces'
 import type { PluginConfig } from './host/config-schema'
-import type { ActionRecord, ApiResult, Config } from './host/types'
+import type { ActionRecord, ApiResult, Config, TimerLike } from './host/types'
 
-// 0.2.2-rc.5：DSH 只发布 @deepseek-ai/cordis（4.1.0），裸 `cordis` 包已不存在。
-// 平台包（dsh-host-webserver / cordis-plugin-timer）都已 merge 到该模块上，
-// 这里只补本插件额外用到的两个服务面。
+// 0.4：官方服务迁入 std 命名空间，timer 服务键为 `std:timer`（经 ctx.get 读取，
+// 见下方 apply）。webServer 类型来自 @deepseek-ai/dsh-host-webserver 的模块增广。
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    timer: {
-      timeout(callback: () => void, delay: number): () => void
-      timeout(delay: number): Promise<void>
-      interval(callback: () => void, delay: number): () => void
-    }
     webServer: WebServer
   }
 }
@@ -125,12 +121,14 @@ export function isLoopbackCaller(remoteAddress: string | undefined | null): bool
 }
 
 export default {
-  inject: ['timer', 'webServer'],
+  inject: ['std:timer', 'webServer'],
   /** rc.5 契约：组合行里的 `config:` 由 Loader 用这份 schema 校验 */
   Config: PluginConfigSchema,
   apply(ctx: Context, rowConfig: Partial<PluginConfig> = {}) {
-    const workspaceRegistry = ctx.get('workspaceRegistry')
-    const timer = ctx.timer
+    const timer = ctx.get('std:timer') as TimerLike | undefined
+    if (timer === undefined) {
+      throw new Error('dsh-service-console requires the std:timer service')
+    }
 
     const ledger = new SessionLedger()
 
@@ -228,22 +226,17 @@ export default {
       get guard() { return protectionGuard() },
     }
 
-    let workspacesCache: ReturnType<typeof loadWorkspaces> = []
-    function loadWorkspaces() {
-      try {
-        if (workspaceRegistry && typeof workspaceRegistry.list === 'function') return workspaceRegistry.list() as { id?: string; path?: string; title?: string }[]
-      } catch {
-        /* ignore */
-      }
-      return []
-    }
+    /**
+     * 工作区快照（每次扫描读取，允许 workspaceRegistry 晚于本插件就绪）。
+     * DSH 0.4 的 Workspace 不再带 `path`：主目录来自默认环境的
+     * `environments.mainDirectory(defaultEnvironmentId)`。
+     */
     function workspaces() {
       try {
-        workspacesCache = loadWorkspaces()
+        return snapshotWorkspaces(ctx.get('workspaceRegistry') as WorkspaceRegistryLike | undefined)
       } catch {
-        /* ignore */
+        return []
       }
-      return workspacesCache
     }
 
     // P0-1 受保护目标：DSH Web 控制台端口（停止它会断开当前界面）+ 插件所在宿主进程 + 当前用户

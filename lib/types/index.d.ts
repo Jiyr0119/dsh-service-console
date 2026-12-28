@@ -3,11 +3,6 @@ import type { WebServer } from '@deepseek-ai/dsh-host-webserver';
 import type { PluginConfig } from './host/config-schema';
 declare module '@deepseek-ai/cordis' {
     interface Context {
-        timer: {
-            timeout(callback: () => void, delay: number): () => void;
-            timeout(delay: number): Promise<void>;
-            interval(callback: () => void, delay: number): () => void;
-        };
         webServer: WebServer;
     }
 }

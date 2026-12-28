@@ -172,18 +172,15 @@ function makeSlots(core, options = {}) {
 }
 
 // ---------- 测试替身 2：cordis ctx 的最小面（effect / inject / timer / 插件服务）----------
-function makeCtx(slots, services = {}) {
+function makeCtx(slots, services = {}, options = {}) {
   const effects = []
+  const gets = options.gets ?? []
   const allServices = {
     locale: { register() {}, bind: () => (key) => key },
     shortcuts: { register: () => () => {} },
     ...services,
   }
   const ctx = {
-    timer: {
-      timeout: () => () => {},
-      interval: () => () => {},
-    },
     slots,
     sidebarRight: {
       mounted: { getSnapshot: () => undefined },
@@ -209,8 +206,17 @@ function makeCtx(slots, services = {}) {
         },
       })
     },
-    get: (name) => allServices[name],
+    get(name) {
+      gets.push(name)
+      if (options.timerKeyThrows === true && name === 'timer') {
+        throw new Error('legacy timer key must not be read while std:timer is available')
+      }
+      return allServices[name]
+    },
   }
+  Object.defineProperty(ctx, 'timer', {
+    get() { throw new Error('ctx.timer is not part of the client timer contract; read through ctx.get') },
+  })
   ctx.dispose = () => {
     while (effects.length > 0) effects.pop()()
   }
@@ -459,17 +465,45 @@ test('dsh.client.inject 覆盖全部 slot owner 包（缺 owner 时声明晚到�
   }
 })
 
-test('timer 可选：静态 inject 不含 timer；有 / 无 timer 服务时 apply 都完成全部注册', () => {
+test('timer 可选：静态 inject 不含 timer/std:timer；0.4 优先 std:timer，旧 timer 键回退，缺失时全局兜底', () => {
   // 静态 inject 里出现 timer = 没有 timer provider 的组合里整个插件永远 PENDING，
   // 面板 / 设置页 / dock 静默消失（比崩溃更难发现）。
   assert.equal(plugin.inject.includes('timer'), false, 'timer 不得再出现在静态 inject')
+  assert.equal(plugin.inject.includes('std:timer'), false, '"std:timer" 也不得出现在静态 inject')
   const platformTimer = { timeout: () => () => {}, interval: () => () => {} }
-  for (const services of [{}, { timer: platformTimer }]) {
+  // 无 timer 组合：仍完成全部注册，运行时走浏览器全局定时器回退。
+  {
     const core = new SlotCore()
     declareAll(core)
-    // makeCtx 默认的 get('timer') 返回 undefined（无 timer 组合），services 显式注入即「有 timer」
-    const ctx = makeCtx(makeSlots(core), services)
+    assert.doesNotThrow(() => plugin.apply(makeCtx(makeSlots(core))))
+    assertRegisteredOnce(core)
+  }
+  // DSH 0.4 组合：提供 std:timer；旧 timer 键即使会抛错也不得被读取。
+  {
+    const gets = []
+    const core = new SlotCore()
+    declareAll(core)
+    const ctx = makeCtx(makeSlots(core), { 'std:timer': platformTimer }, { gets, timerKeyThrows: true })
     assert.doesNotThrow(() => plugin.apply(ctx))
+    assert.deepEqual(
+      gets.filter((name) => name === 'std:timer' || name === 'timer'),
+      ['std:timer'],
+      '必须只读取 std:timer，不触碰旧 timer 键',
+    )
+    assertRegisteredOnce(core)
+  }
+  // 0.3 组合 / 测试替身：只提供旧 timer 键时回退读取。
+  {
+    const gets = []
+    const core = new SlotCore()
+    declareAll(core)
+    const ctx = makeCtx(makeSlots(core), { timer: platformTimer }, { gets })
+    assert.doesNotThrow(() => plugin.apply(ctx))
+    assert.deepEqual(
+      gets.filter((name) => name === 'std:timer' || name === 'timer'),
+      ['std:timer', 'timer'],
+      'std:timer 缺失时必须回退旧 timer 键',
+    )
     assertRegisteredOnce(core)
   }
 })

@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Jiyr0119/dsh-service-console)](LICENSE)
 [![npm](https://img.shields.io/npm/v/@jiyr0119/dsh-service-console)](https://www.npmjs.com/package/@jiyr0119/dsh-service-console)
 [![npm downloads](https://img.shields.io/npm/dt/@jiyr0119/dsh-service-console)](https://www.npmjs.com/package/@jiyr0119/dsh-service-console)
-![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.x-4c8dff)
+![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.1-4c8dff)
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
 <!-- badges:end -->
 
@@ -54,9 +54,9 @@ The conversation header no longer carries a permanent entry: it shares that row 
 
 > Note: a plugin being listed in dsh-market/awesome does not mean its UI auto-appears — this package ships both Host routes and a browser bundle, so after `dsh plugin add` the panel is present. Works on macOS / Linux; Windows is not supported yet.
 
-Requires DSH `^0.3.0-rc.1` (declared as `engines.dsh`; the `0.3.0` line, including every `0.3.0-rc.*` through `rc.5` and the final release) and Node.js `>=24.22.3`.
+Requires DSH `^0.4.0-rc.1` (declared as `engines.dsh`; covers `0.4.0-rc.1`, later `0.4.0-rc.*` pre-releases, `0.4.0` and `0.4.x`; `0.3.x` and earlier are no longer supported) and Node.js `>=24.22.3`.
 
-> Upgrading from 0.13.x? That release targeted the `0.2.2-rc.5` line. See [docs/0.3.0-rc-upgrade.zh.md](./docs/0.3.0-rc-upgrade.zh.md) for what changed.
+> Upgrading from 0.16.8 or earlier? Those releases targeted DSH `0.3.0-rc.x`; see the `0.16.9` entry in [CHANGELOG.md](./CHANGELOG.md) for the DSH `0.4.0-rc.1` adaptation (and [docs/0.3.0-rc-upgrade.zh.md](./docs/0.3.0-rc-upgrade.zh.md) for the earlier `0.2.2-rc.5` → `0.3.0-rc` migration).
 
 ## Live panel
 

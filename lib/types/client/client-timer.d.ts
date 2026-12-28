@@ -1,7 +1,7 @@
 /**
  * dsh-service-console · 客户端定时器（面板 / dock 的唯一时间源）
  *
- * ## 为什么把 `timer` 从静态 inject 降级为可选
+ * ## 为什么把 `timer` / `std:timer` 从静态 inject 降级为可选
  *
  * 插件默认导出里的 `inject: ['slots', 'timer', …]` 是 cordis 的**静态**服务依赖：
  * 只要组合里没有 `timer` provider，整个插件 fiber 会永远停在 PENDING——面板、
@@ -9,7 +9,8 @@
  *
  * `timer` 是 host 侧 `cordis-plugin-timer` 提供的能力；客户端 bundle 里并不保证
  * 有同名 provider（当前运行时看似由桥接提供，但这是实现细节，不能赌）。因此：
- * - 静态 inject 移除 `timer`，apply 里用可选 `ctx.get('timer')` 获取；
+ * - 静态 inject 移除 `timer`，apply 里用可选 `ctx.get('std:timer')` 获取（0.4 起
+ *   服务键迁入 `std` 命名空间；旧 `timer` 键只作兼容回退）；
  * - 拿不到时退回浏览器 `globalThis.setTimeout/clearTimeout/setInterval/clearInterval`
  *   的本地实现，语义与 cordis timer 完全一致（返回取消函数）；
  * - 有平台 timer 时优先用平台实现（其回调归属调用方 fiber，卸载自动清理）。

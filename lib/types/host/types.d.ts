@@ -103,6 +103,11 @@ export interface ShellLike {
         exitCode?: unknown;
     }>;
 }
+/**
+ * 归属分类用的工作区快照。
+ * DSH 0.4 的 `Workspace` 不再带 `path`：这里的 `path` 来自
+ * `ctx.workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)`。
+ */
 export interface WorkspaceLike {
     id?: string;
     path?: string;
